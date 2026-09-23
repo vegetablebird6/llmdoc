@@ -187,7 +187,7 @@ seal 在开始和发布前 CAS 两个检查点都重新执行完整批次的 obs
 
 ## 6. 单写者与知识提交
 
-锁置于解析出的知识 Git common directory 下 `llmdoc.lock`，通过排他创建获取，记录随机 owner token、pid、host、起始时间、bootId 和 processStartTime；不可假定 `.git` 是目录。恢复时结合启动会话和进程创建时间避免 PID reuse 误判；平台无法可靠获取身份时保守要求显式人工处理，不仅凭 PID 或 TTL 删除锁。读不获取写锁。多 worktree 共用锁，但首版只承诺本机协作写者；远端并发合并另见 roadmap。
+锁置于解析出的知识 Git common directory 下 `llmdoc.lock`，通过排他创建获取，记录随机 owner token、pid、host、起始时间、bootId 和 processStartTime；不可假定 `.git` 是目录。恢复时结合启动会话和进程创建时间避免 PID reuse 误判；平台无法可靠获取身份时保守要求显式人工处理，不仅凭 PID 或 TTL 删除锁。读不获取写锁。多 worktree 共用锁，但首版只承诺本机协作写者。
 
 Agent 的受控写会话在编辑前获取锁，持有到 commit 或 abort。人工编辑与普通 Git 不遵守该锁；seal 通过 manifest 内容检查和知识分支 CAS 防止误发布。默认读固定知识 HEAD；显式读取 draft 时附 draft 标记，不把工作树中间态认作正式知识。
 
@@ -215,7 +215,7 @@ Source 只读意味着无法阻止检查之后的外部提交，但所有事实�
 
 v3-ng 不保留 V3 运行时兼容层。`tree/index/show/search/context/status/validate/commit` 等同名主入口直接采用 v3-ng 双仓协议；不得根据参数、目录形态或绑定缺失回退到旧 `llmdoc/*.mdx`、embedded workspace 或 Source Git。旧 V3 只能由显式 `migrate --dry-run` / `migrate` 读取。
 
-迁移读取旧 V3 布局，默认复制到外置新知识根；旧源文件、ignore、Agent 配置及旧仓 Git history 保持不变。目标 Knowledge Git 默认建立新的 migration baseline，不抽取、修改或重写旧仓历史；保留历史导入能力另列 roadmap。新绑定只在目标校验完成后生效。失败可重试或删除自己创建的未发布目标，不改旧数据。
+迁移读取旧 V3 布局，默认复制到外置新知识根；旧源文件、ignore、Agent 配置及旧仓 Git history 保持不变。目标 Knowledge Git 建立新的 migration baseline，不抽取、修改或重写旧仓历史。新绑定只在目标校验完成后生效。失败可重试或删除自己创建的未发布目标，不改旧数据。
 
 | 旧项 | 目标处理 |
 |---|---|

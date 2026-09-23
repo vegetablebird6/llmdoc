@@ -34,8 +34,8 @@ Source Git 保存事实，Knowledge Git 保存经 Agent 验证、难以从代码
 |---|---|
 | 产品原则、安装和日常使用 | [项目 README](../../README.zh-CN.md) |
 | 目录、绑定、有效性、复核、提交和失败语义 | [架构与协议](architecture.md) |
-| 已实现范围、验收标准与延期能力 | [实施范围与 roadmap](roadmap.md) |
-| 实际完成情况、测试证据与历史决策 | [实施进度](progress.md) |
+| 已完成范围、验收证据与历史决策 | [实施进度](progress.md) |
+| 尚未排期的需求 | [Roadmap](roadmap.md) |
 | Agent 如何调用能力并维护知识 | [Agent 接入说明](../agent-integration.md) |
 | 为什么替换旧模型 | [历史 V3 设计](../v3-design/README.md) |
 

@@ -2427,3 +2427,10 @@ Linux 无本机环境时：以现有 `ubuntu-latest` CI（`npm ci` → typecheck
 - 首次误打在 HEAD 的 `v3.6.0-ng` workflow 在 publish 前失败，没有生成 npm 包或 GitHub Release。失败原因是 Ubuntu 执行了仅适用于 Windows 的大小写路径断言；该测试改用文件内已有 `itOnWindows`，产品代码不变。
 - 前两次 `v3.6.1-ng` workflow 均在 publish 前失败：`knowledge-read` fixture 的提交隐式依赖开发机全局 Git identity，Ubuntu runner 首次在 seed commit 失败 15 例；只修 seed 后又暴露同一 fixture 后续 4 次 raw commit。最终改为给临时 Knowledge repo 配置本地测试 identity，覆盖该 fixture 的所有提交；产品代码不变。禁用 system/global Git config 后 focused 18/18 通过。
 - 发布前验证：Codex surface、版本一致性、typecheck、lint、registry focused 8/8、默认 quick 12 files / 99 tests + seal smoke 1/1、`npm pack --dry-run` 均通过；tarball identity 为 `@vegetablebird6/llmdoc@3.6.1-ng`。
+
+## Roadmap 精简 — 2026-09-23
+
+- 对照当前 `v3-ng` 分支、M1–M5 完成记录、现有 CLI 与 release gate，将已完成的实施表、验收清单和用户需求映射从 roadmap 移除；历史证据保留在本文件。
+- 移除缺少当前需求或验证数据的图谱、跨机同步、自动分类、embedding、GUI 等扩展，以及任意 staged 状态保留和旧历史导入的预留计划。现有协议边界仍以 architecture 为准。
+- 仅保留尚未实现且来自原始需求的 Project / Personal 分层，待出现具体跨项目复用场景后再决定是否实施。当前无排期中的新里程碑。
+- 本轮只修改四份设计文档；未修改产品代码，未执行运行时测试。`git diff --check` exit 0；现行设计文档中旧 roadmap 章节与悬空引用的定向检索无命中。剩余事项：无；新增工作需先确认具体需求。
