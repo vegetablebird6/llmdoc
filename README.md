@@ -1,39 +1,118 @@
 # llmdoc
 
-[Website](https://llmdoc.tokenroll.ai/) · [简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Principles](#design-principles) · [Boundaries](#protocol-boundaries) · [Architecture](docs/v3-ng-design/architecture.md)
 
-**Detached Engineering Knowledge Base.** llmdoc preserves engineering understanding
-that is costly to reconstruct from code, so agents can retrieve useful context
-without rediscovering the same decisions in every task.
+llmdoc helps agents find design decisions, constraints, and failure behavior before
+editing code, then identify which documents need review after a change.
 
-A Source Git commit fixes the code snapshot. Knowledge Git stores engineering
-understanding and evidence. Before using a document, check whether its evidence
-still holds for the current source snapshot.
+A user-level registry binds one source worktree (Source Git) to one independent
+knowledge repository (Knowledge Git). Source commits fix implementation snapshots.
+Knowledge Git holds Markdown and per-document validation records. External storage
+is the default. The source repository needs no `llmdoc/` directory.
 
-## How it fits a task
+## Install
 
-| Responsibility | Owner |
+Requires Git, Node.js 18+, and npm. Choose one entry point for `v3-ng`.
+
+### Antigravity
+
+Run from the root of your `v3-ng` llmdoc checkout.
+
+```bash
+agy plugin install ./plugins/antigravity
+agy plugin list --json
+```
+
+Check that `llmdoc` is enabled. In a new source workspace session, use `/llmdoc`
+to retrieve context, `/llmdoc-init` to bootstrap, or `/llmdoc-update` to review.
+SessionStart reports binding and review status without injecting document bodies into the session.
+[Sandbox permissions and troubleshooting](plugins/antigravity/README.md)
+
+### Claude Code
+
+```text
+/plugin marketplace add vegetablebird6/llmdoc#v3-ng
+/plugin install llmdoc@llmdoc-plugin
+```
+
+Reload the plugin if prompted. Run `/llmdoc:init` to bootstrap.
+
+### Codex
+
+```bash
+codex plugin marketplace add vegetablebird6/llmdoc --ref v3-ng
+```
+
+Open `llmdoc-plugin` in the plugin list, install and enable `llmdoc`, then ask
+a new session to use the `llmdoc:init` skill.
+
+### Direct CLI
+
+```bash
+npx -y @vegetablebird6/llmdoc@ng --help
+```
+
+Keep the CLI outside project dependencies. The bare `npx llmdoc` resolves an
+unrelated package. Replace `@ng` with a version for reproducibility.
+For other hosts see the [portable integration recipe](docs/agent-integration.md).
+
+## Daily use
+
+### Initialize or bind once
+
+From the source root, choose either `init` or `bind`. Skip to `status` for a worktree
+that is already bound.
+
+```bash
+# Create an independent knowledge repository in a new or empty directory
+npx -y @vegetablebird6/llmdoc@ng init --source . --knowledge ../app-knowledge
+# Or bind an existing knowledge repository
+npx -y @vegetablebird6/llmdoc@ng bind --source . --knowledge ../app-knowledge
+
+npx -y @vegetablebird6/llmdoc@ng status
+```
+
+CLI `init` sets up the repository and binding. For an initial set of documents,
+start with the agent's initialization skill and specify the target directory.
+When relocating a compatible repository, keep its entire `.git/` and run `bind`
+from the new source worktree. The clone should contain the recorded source
+commits. Check existing paths on `E_BINDING_CONFLICT`. Use `migrate` for legacy formats.
+
+Explicit `--nested` mode requires a subtree the outer Git does not track. If Git
+still lists that directory as untracked, formal review remains blocked.
+
+### Retrieve task context
+
+| Need | Command after `npx -y @vegetablebird6/llmdoc@ng` |
 |---|---|
-| Current implementation facts | Source Git; code takes precedence when knowledge conflicts with it. |
-| Decisions, rationale, constraints, and cross-module contracts | Standard Markdown in an independent Knowledge Git. |
-| What is worth preserving and whether it remains true | The agent working on the task. |
-| Retrieval, structural checks, and guarded publication | The llmdoc CLI. |
+| Get oriented | `tree` |
+| Find a concept | `search "retry policy"` |
+| Find knowledge for a file | `context --files src/api/client.ts` |
+| Browse topic metadata | `index --topic lifecycle` |
+| Read a selected document | `show lifecycle/task-recovery.md` |
+| Identify review obligations | `delta` |
 
-On each task, the agent retrieves relevant context, checks the code, and decides
-whether it learned anything worth preserving. A task may need no knowledge write;
-a new source file does not automatically need a document. Related source changes
-prompt semantic review of existing knowledge, not an automatic changelog.
+Choose the relevant entry point. Inspect `unmappedFiles` even when `context` returns
+matches. Retrieval accepts `--json`, `--budget`, `--limit`, and `--cursor`.
 
-One source worktree binds to one independent knowledge worktree through a
-user-level registry. External knowledge storage is the default, keeping personal
-knowledge commits separate from business-code collaboration.
+### Review and publish
 
-[Principles](#design-principles) · [Boundaries](#protocol-boundaries) ·
-[Install](#install) · [Daily use](#daily-use) · [Reference](#reference)
+Check source code and edit the relevant Markdown in Knowledge Git. Leave drafts
+unstaged. Source Git needs a valid HEAD and a clean worktree and index.
+
+```bash
+npx -y @vegetablebird6/llmdoc@ng validate
+npx -y @vegetablebird6/llmdoc@ng review
+npx -y @vegetablebird6/llmdoc@ng review --confirm <reviewId>
+npx -y @vegetablebird6/llmdoc@ng commit --review <reviewId>
+```
+
+Override proposals with `--set <id>=<conclusion>` at confirmation. Both `changed`
+and `unchanged` accept reviewed file changes. `insufficient` retains the prior
+document and evidence. Repeat `review` if inputs change after confirmation.
+Only the CLI writes the ledger at `.llmdoc/meta.json`.
 
 ## Design principles
-
-These principles guide product decisions and tradeoffs:
 
 1. **Separate facts from understanding.** Source shows how a version works.
    Knowledge explains design choices, constraints, and consequences for future
@@ -90,141 +169,6 @@ available under the read-only rules.
    `docs/**/*.md` at one fixed knowledge commit. Drafts, inbox candidates, and
    caches stay out of formal retrieval. Committed documents can still need
    review or lack validation evidence.
-
-## Install
-
-### Claude Code
-
-Add the marketplace and install the plugin:
-
-```text
-/plugin marketplace add vegetablebird6/llmdoc
-/plugin install llmdoc@llmdoc-plugin
-```
-
-If the install summary says `Run /reload-plugins to activate.`, run that command.
-If the reload warns about rereading the conversation, rerun it as
-`/reload-plugins --force`. Once the plugin is active, initialize a repository
-with `/llmdoc:init`.
-
-### Codex
-
-Add the marketplace and start Codex from the repository:
-
-```bash
-codex plugin marketplace add vegetablebird6/llmdoc
-codex
-```
-
-Inside Codex, run `/plugins`, open the `llmdoc-plugin` marketplace, and install
-`llmdoc`. Review the plugin and its hooks before enabling them, then ask a new
-session to use the `llmdoc:init` skill.
-
-### Direct CLI
-
-No plugin is required. View the external CLI help from the target repository:
-
-```bash
-npx -y @vegetablebird6/llmdoc --help
-```
-
-`@vegetablebird6/llmdoc` is external tooling. Do not add it to the consumer project's
-`package.json` or lockfile, and never use the unrelated bare package name
-`npx llmdoc`. For reproducible runs, pin the package spec:
-`npx -y @vegetablebird6/llmdoc@<version> <command>`.
-
-## Daily use
-
-### Initialize once
-
-After installing the plugin, ask the agent to use the `llmdoc:init` skill and
-choose an external knowledge directory. The skill investigates the project,
-creates the binding, and builds the initial useful knowledge surface.
-
-The CLI provides the repository setup step; it does not write engineering
-understanding by itself:
-
-```bash
-npx -y @vegetablebird6/llmdoc init --source ./app --knowledge ../app-knowledge
-# Or bind an existing independent knowledge repository
-npx -y @vegetablebird6/llmdoc bind --source ./app --knowledge ../app-knowledge
-```
-
-`init` never overwrites a non-empty target. Select `--nested` explicitly only
-when the outer Git does not track the knowledge subtree. If the outer Git lists
-the subtree as untracked, formal review remains blocked. The CLI leaves ignore
-rules untouched.
-
-### Move an existing knowledge repository
-
-This relocation flow applies only when the existing knowledge repository and
-the new environment both use a compatible v3-ng dual-repository format.
-Move the complete, clean Knowledge Git worktree, including its `.git/`, then
-bind its new absolute path to the new source clone. A path move does not use
-the legacy `migrate` command; moving V2/V3 knowledge into v3-ng is a format
-migration and must use the explicit migration workflow instead.
-
-```bash
-npx -y @vegetablebird6/llmdoc bind --source /path/to/new-source --knowledge /path/to/project-knowledge
-cd /path/to/new-source
-npx -y @vegetablebird6/llmdoc status
-npx -y @vegetablebird6/llmdoc validate
-npx -y @vegetablebird6/llmdoc delta
-```
-
-Keep the knowledge repository external by default; use `--nested` only when it
-lives inside the source worktree. The new clone must contain the source commits
-recorded by the knowledge ledger, ideally with its current HEAD at or descended
-from them. Missing or diverged history remains readable but is reported for
-review. If `bind` reports `E_BINDING_CONFLICT`, deliberately remove or update
-only the stale path entry in the user registry; `bind` never overwrites it.
-
-### Retrieve the context the task needs
-
-Choose one entry point for the question; these are alternatives, not a checklist:
-
-| Need | Command after `npx -y @vegetablebird6/llmdoc` |
-|---|---|
-| Get oriented | `tree` |
-| Find a concept | `search "retry policy"` |
-| Locate knowledge for a source change | `context --files src/api/client.ts` |
-| Browse a topic without bodies | `index --topic lifecycle` |
-| Read a selected document | `show lifecycle/task-recovery.md` |
-
-The agent uses the returned knowledge as context and checks current facts in
-code. `status` and `delta` help identify review obligations when maintaining
-knowledge; they are not mandatory retrieval steps.
-
-### Preserve useful understanding
-
-The agent decides during each task whether knowledge needs to be added, corrected,
-or re-verified. It merges useful conclusions into their existing owner where
-possible. Human approval is not a routine prerequisite for knowledge maintenance.
-
-For verified understanding, the agent edits formal Markdown in the Knowledge Git
-and publishes through the review protocol:
-
-```bash
-npx -y @vegetablebird6/llmdoc validate
-npx -y @vegetablebird6/llmdoc review
-npx -y @vegetablebird6/llmdoc review --confirm <reviewId>
-npx -y @vegetablebird6/llmdoc commit --review <reviewId>
-```
-
-The agent can override proposals with `--set <id>=<conclusion>` at confirmation.
-Semantic conclusions are separate from file operations. Both `changed` and
-`unchanged` accept the reviewed diff. Only `insufficient` retains that document's
-prior version and evidence. Repeat review if reviewed inputs change.
-
-Formal review and seal require a valid, fully clean source snapshot and an
-unstaged knowledge index. The CLI writes the validation ledger; never hand-edit
-`.llmdoc/meta.json`.
-
-**Capture only when deferring.** If a useful finding cannot yet be finalized—for
-example, the source is still uncommitted—the agent may use `capture` to save an
-unverified candidate in `inbox/`. Later it can merge the finding into an existing
-document or promote it with `update`. Candidates stay out of formal retrieval.
-Capture is optional, not a required step before every knowledge edit.
 
 ## Knowledge layout
 
@@ -323,44 +267,21 @@ Legacy V3 layouts are read only by explicit migration. Migration copies into a n
 independent Knowledge Git without changing the old repository or importing its
 history; converted documents must be verified through the new protocol.
 
-Use `npx -y @vegetablebird6/llmdoc --help` or `help <command>` for exact flags.
-Retrieval supports `--json`, `--budget`, `--limit`, and `--cursor`.
-For other agents, use the [portable integration recipe](docs/agent-integration.md).
-CLI interface text, diagnostics, and the viewer are English; Chinese queries and
-knowledge content are supported.
-
-## Develop this repository
-
-The repository root is a private development workspace; the public consumer
-artifact is the `@vegetablebird6/llmdoc` CLI.
+## Develop and verify
 
 ```bash
-npm install
+npm ci
 npm run typecheck
 npm run lint
 npm test
 npm run test:integration
-npm run build
-npm run validate:dogfood
 npm run check:prompts
+npm run check:antigravity
 ```
 
-`npm test` is the quick development gate: protocol contracts, host surfaces,
-selected read paths, and one real review/seal smoke transaction. Run
-`npm run test:integration` for the complete dual-Git, CAS, lock, migration,
-rollback, and fault-injection suite; CI runs it once on Node 22 while the quick
-gate runs across the supported Node matrix.
+`npm test` builds the CLI and runs fast checks. `test:integration` covers dual Git
+transactions, migration, and recovery. After editing `skills/` or `agents/`, update
+the Codex mirrors and regenerate the plugin with `npm run sync:antigravity`.
+With `agy` on PATH, `check:antigravity` also runs strict native validation.
 
-Install from the repository root so the local `llmdoc` bin is linked before
-validation. CLI semantics changes must stay synchronized with the host surfaces,
-the bilingual READMEs, the design documentation, and dogfood knowledge.
-
-## Reference
-
-- [Portable Agent integration recipe](docs/agent-integration.md)
-- [Architecture and protocol](docs/v3-ng-design/architecture.md)
-- [Operating protocol](skills/llmdoc/SKILL.md)
-- Workflow contracts: [`init`](skills/init/SKILL.md),
-  [`update`](skills/update/SKILL.md), [`prune`](skills/prune/SKILL.md), and
-  [`migrate`](skills/migrate/SKILL.md)
-- Runtime reference: `npx -y @vegetablebird6/llmdoc --help`
+[Operating protocol](skills/llmdoc/SKILL.md) · [Initialize](skills/init/SKILL.md) · [Update](skills/update/SKILL.md) · [Prune](skills/prune/SKILL.md) · [Migrate](skills/migrate/SKILL.md)

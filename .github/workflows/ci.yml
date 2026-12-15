@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, v3-ng]
   pull_request:
-    branches: [main]
+    branches: [main, v3-ng]
 
 permissions:
   contents: read
@@ -51,6 +51,9 @@ jobs:
 
       - name: Check prompt and hook budgets
         run: npm run check:prompts
+
+      - name: Check Antigravity plugin and SessionStart
+        run: npm run check:antigravity
 
   integration:
     name: Full protocol integration (Node 22)

@@ -31,7 +31,7 @@ This project uses llmdoc as a dual-repository engineering knowledge base.
 ## CLI boundary
 
 - Treat `@vegetablebird6/llmdoc` as external tooling. Run it as
-  `npx -y @vegetablebird6/llmdoc <command>`; never add it to this project's
+  `npx -y @vegetablebird6/llmdoc@ng <command>`; never add it to this project's
   `package.json` or lockfile, and never call the unrelated bare package
   `npx llmdoc`. When reproducibility matters, pin the package spec:
   `npx -y @vegetablebird6/llmdoc@<version> <command>`.
@@ -72,8 +72,8 @@ This project uses llmdoc as a dual-repository engineering knowledge base.
 ## Knowledge boundary
 
 - Formal knowledge lives in the independent Knowledge Git under `docs/**/*.md`.
-  Temporary investigations, caches, and reflection candidates live in local
-  `.llmdoc-tmp/`; validate a scratch report before reusing it. Never hand-edit
+  Keep `.llmdoc-tmp/` in a per-worktree user cache outside both repositories.
+  Give subagents its absolute path. Fall back to chat when unavailable. Never hand-edit
   `.llmdoc/meta.json`.
 - Every formal document declares `description`, `kind`
   (`architecture` | `decision` | `guide` | `reference`), and non-empty
@@ -157,5 +157,5 @@ This project uses llmdoc as a dual-repository engineering knowledge base.
 ```
 
 The recipe intentionally delegates exact command flags and schemas to the
-installed CLI. Use `npx -y @vegetablebird6/llmdoc --help` for the current runtime
+installed CLI. Use `npx -y @vegetablebird6/llmdoc@ng --help` for the current runtime
 reference.

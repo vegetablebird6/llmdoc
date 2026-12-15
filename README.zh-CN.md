@@ -1,35 +1,106 @@
 # llmdoc
 
-[官网](https://llmdoc.tokenroll.ai/) · [English](README.md)
+[English](README.md) · [设计原则](#设计原则) · [协议硬边界](#协议硬边界) · [架构与协议](docs/v3-ng-design/architecture.md)
 
-**Detached Engineering Knowledge Base（独立工程知识库）。** llmdoc 保存难以从代码
-低成本重建的工程理解，让 Agent 在任务中获得有用上下文，不必每次重新推导相同的设计决策。
+llmdoc 让 Agent 在修改代码前查到设计理由、约束和失败语义，在代码变化后知道哪些文档需要复核。
 
-Source Git 的提交固定源码快照。Knowledge Git 保存工程理解和验证记录。
-使用一篇文档前，先看它对当前源码快照是否仍有依据。
+一个源码工作树（Source Git）通过用户级绑定关联一个独立的知识仓（Knowledge Git）。
+源码提交固定实现快照，知识仓保存 Markdown 和逐篇验证记录。默认外置存放，源码仓无需新增 `llmdoc/` 目录。
 
-## 在任务中如何发挥作用
+## 安装
 
-| 职责 | 承担者 |
+需要 Git、Node.js 18+ 和 npm。以下入口指向 `v3-ng` 分支，任选一种。
+
+### Antigravity
+
+在 llmdoc 的 `v3-ng` 仓库根目录执行。
+
+```bash
+agy plugin install ./plugins/antigravity
+agy plugin list --json
+```
+
+确认 `llmdoc` 已启用。在源码工作区开启新会话，使用 `/llmdoc` 检索、`/llmdoc-init` 建仓、
+`/llmdoc-update` 复核。启动时只报告绑定、文档状态和复核提示，不向会话注入正文。
+[沙箱权限与故障排查](plugins/antigravity/README.md)
+
+### Claude Code
+
+```text
+/plugin marketplace add vegetablebird6/llmdoc#v3-ng
+/plugin install llmdoc@llmdoc-plugin
+```
+
+按安装提示重新加载插件，使用 `/llmdoc:init` 初始化。
+
+### Codex
+
+```bash
+codex plugin marketplace add vegetablebird6/llmdoc --ref v3-ng
+```
+
+在插件列表打开 `llmdoc-plugin`，安装并启用 `llmdoc`。在新会话里指定 `llmdoc:init` 技能。
+
+### 直接使用 CLI
+
+```bash
+npx -y @vegetablebird6/llmdoc@ng --help
+```
+
+CLI 是外部工具，无需改项目依赖。裸命令 `npx llmdoc` 会解析到其他包。需要固定版本时将
+`@ng` 替换为具体版本。其他宿主见[通用接入说明](docs/agent-integration.md)。
+
+## 日常使用
+
+### 首次建仓或绑定
+
+在源码仓根目录执行。新建与绑定二选一，已有绑定时直接检查状态。
+
+```bash
+# 新建独立知识仓，目标目录须为空或不存在
+npx -y @vegetablebird6/llmdoc@ng init --source . --knowledge ../app-knowledge
+# 或绑定已有知识仓
+npx -y @vegetablebird6/llmdoc@ng bind --source . --knowledge ../app-knowledge
+
+npx -y @vegetablebird6/llmdoc@ng status
+```
+
+CLI `init` 负责建仓和绑定。需要首批知识时，让 Agent 在建仓前使用初始化技能，指定目标目录。
+移动同格式知识仓时保留完整 `.git/`，在新的源码工作树重新 `bind`。新 clone 应包含台账记录的源码提交。
+`E_BINDING_CONFLICT` 表示已有绑定冲突，请先核对路径。旧格式转换另用 `migrate`。
+
+显式 `--nested` 要求外层 Git 未跟踪知识子树。若该目录仍显示为未跟踪，正式复核会被阻止。
+
+### 按任务检索
+
+| 目的 | 接在 `npx -y @vegetablebird6/llmdoc@ng` 后的命令 |
 |---|---|
-| 当前实现的事实 | Source Git；知识与代码冲突时，以代码为准。 |
-| 决策、理由、约束与跨模块契约 | 独立 Knowledge Git 中的标准 Markdown。 |
-| 哪些理解值得保存、是否仍然成立 | 正在处理任务的 Agent。 |
-| 检索、结构检查与受保护的发布 | llmdoc CLI。 |
+| 了解知识地图 | `tree` |
+| 查找概念 | `search "重试策略"` |
+| 查找文件涉及的知识 | `context --files src/api/client.ts` |
+| 浏览主题元数据 | `index --topic lifecycle` |
+| 阅读选中文档 | `show lifecycle/task-recovery.md` |
+| 检查哪些知识需要复核 | `delta` |
 
-每次任务中，Agent 检索相关上下文、检查代码，并自主判断是否获得了值得保存的长期知识。
-一次任务可以不写任何知识，新增源码也不自动要求新增文档。相关源码变化触发已有知识的
-语义复核，不自动生成知识变更日志。
+按需选择入口。`context` 返回结果时也要检查 `unmappedFiles`。检索支持 `--json`、`--budget`、`--limit` 和 `--cursor`。
 
-一个源码 worktree 通过用户级 registry 绑定到一个独立知识 worktree，默认外置存放。
-个人知识提交与业务代码协作分开管理。
+### 复核并发布
 
-[设计原则](#设计原则) · [硬边界](#协议硬边界) · [安装](#安装) ·
-[日常使用](#日常使用) · [详细参考](#详细参考)
+先核对源码，在知识仓修改必要的 Markdown，草稿保持未暂存状态。
+源码需有有效 HEAD，工作树和索引均干净。
+
+```bash
+npx -y @vegetablebird6/llmdoc@ng validate
+npx -y @vegetablebird6/llmdoc@ng review
+npx -y @vegetablebird6/llmdoc@ng review --confirm <reviewId>
+npx -y @vegetablebird6/llmdoc@ng commit --review <reviewId>
+```
+
+确认时可用 `--set <id>=<conclusion>` 覆盖建议。`changed` 和 `unchanged` 都接受已审阅的文件差异，
+`insufficient` 保留该文档原有版本和证据。确认后若复核输入变化，需重新 `review`。
+台账由 CLI 写入，勿手改 `.llmdoc/meta.json`。
 
 ## 设计原则
-
-这些原则用于指导产品取舍：
 
 1. **事实与理解分离。** 源码回答“这个版本如何实现”。知识解释设计理由、约束和
    修改时需要注意的事项。知识提交记录内容版本，文档是否经过验证由台账说明。
@@ -66,123 +137,6 @@ Source Git 的提交固定源码快照。Knowledge Git 保存工程理解和验�
    按报告处理，勿重复发布。
 5. **正式知识只来自已提交的标准 Markdown。** 只读取固定知识提交中的 `docs/**/*.md`。
    工作树草稿、inbox 候选与缓存不进入正式检索。已提交文档仍可能需要复核或尚未验证。
-
-## 安装
-
-### Claude Code
-
-添加 marketplace 并安装插件：
-
-```text
-/plugin marketplace add vegetablebird6/llmdoc
-/plugin install llmdoc@llmdoc-plugin
-```
-
-如果安装摘要提示 `Run /reload-plugins to activate.`，请运行该命令；如果 reload
-警告需要重新读取对话，请改用 `/reload-plugins --force`。插件生效后，用
-`/llmdoc:init` 初始化仓库。
-
-### Codex
-
-添加 marketplace，然后从仓库目录启动 Codex：
-
-```bash
-codex plugin marketplace add vegetablebird6/llmdoc
-codex
-```
-
-在 Codex 中运行 `/plugins`，打开 `llmdoc-plugin` marketplace 并安装 `llmdoc`。
-启用前先审查插件及其 hooks，然后在新会话中要求使用 `llmdoc:init` skill。
-
-### 直接使用 CLI
-
-不需要插件。在目标仓库中查看外部 CLI 帮助：
-
-```bash
-npx -y @vegetablebird6/llmdoc --help
-```
-
-`@vegetablebird6/llmdoc` 是项目外部工具。不要把它加入消费项目的 `package.json` 或
-lockfile，也不要使用会解析到无关第三方包的裸命令 `npx llmdoc`。需要可复现运行时，
-请在包名中固定版本：`npx -y @vegetablebird6/llmdoc@<version> <command>`。
-
-## 日常使用
-
-### 首次建立知识库
-
-安装插件后，让 Agent 使用 `llmdoc:init` skill，并指定外置知识目录。该工作流负责
-了解项目、建立绑定并形成首批有价值的知识。
-
-CLI 提供其中的建仓步骤，本身不会编写工程理解：
-
-```bash
-npx -y @vegetablebird6/llmdoc init --source ./app --knowledge ../app-knowledge
-# 或绑定已有的独立知识仓
-npx -y @vegetablebird6/llmdoc bind --source ./app --knowledge ../app-knowledge
-```
-
-`init` 不覆盖非空目标。只有外层 Git 未跟踪知识子树时才可显式选择 `--nested`。
-若外层 Git 把该子树列为未跟踪文件，正式复核仍会被阻止。CLI 不会修改忽略规则。
-
-### 迁移已有知识库
-
-本节只适用于原知识仓和新环境同为兼容的 v3-ng 双仓版本。
-移动完整且 clean 的 Knowledge Git worktree（包括 `.git/`），再把新绝对路径绑定到
-新的源码 clone。单纯移动目录不使用旧版格式的 `migrate` 命令；旧 V2/V3 知识转入
-v3-ng 属于格式迁移，必须改用显式迁移流程。
-
-```bash
-npx -y @vegetablebird6/llmdoc bind --source /path/to/new-source --knowledge /path/to/project-knowledge
-cd /path/to/new-source
-npx -y @vegetablebird6/llmdoc status
-npx -y @vegetablebird6/llmdoc validate
-npx -y @vegetablebird6/llmdoc delta
-```
-
-知识仓默认保持外置；只有放在源码 worktree 内时才使用 `--nested`。新 clone 必须包含
-知识台账记录的 source commit，当前 HEAD 最好等于或后继于这些提交。历史缺失或分叉时
-知识仍可读取，但会提示复核。若 `bind` 返回 `E_BINDING_CONFLICT`，只清理或更新用户级
-registry 中已经失效的路径记录；`bind` 不会自动覆盖旧绑定。
-
-### 按任务检索上下文
-
-根据问题选一个入口，它们是备选关系，不是必做清单：
-
-| 需要 | 接在 `npx -y @vegetablebird6/llmdoc` 后的命令 |
-|---|---|
-| 了解知识地图 | `tree` |
-| 查找概念 | `search "重试策略"` |
-| 找到源码变化对应的知识 | `context --files src/api/client.ts` |
-| 浏览主题元数据，不读正文 | `index --topic lifecycle` |
-| 阅读选中文档 | `show lifecycle/task-recovery.md` |
-
-Agent 将检索结果作为上下文，到代码中核对当前事实。维护知识时可用 `status`、
-`delta` 了解复核义务，它们不是检索前的固定步骤。
-
-### 沉淀有价值的理解
-
-Agent 在每次任务中自主判断是否需要新增、纠正或重新验证知识，优先合并到已有的对应文档。
-日常知识维护不以人工批准为前置条件。
-
-对于依据充分的理解，Agent 直接维护 Knowledge Git 中的正式 Markdown，再通过复核协议发布：
-
-```bash
-npx -y @vegetablebird6/llmdoc validate
-npx -y @vegetablebird6/llmdoc review
-npx -y @vegetablebird6/llmdoc review --confirm <reviewId>
-npx -y @vegetablebird6/llmdoc commit --review <reviewId>
-```
-
-Agent 在确认时可用 `--set <id>=<conclusion>` 覆盖建议。语义结论与实际文件变更分开判断。
-`changed` 和 `unchanged` 都会接受已审阅的差异，只有 `insufficient` 保留该文档原有
-版本和证据。确认后若复核输入变化，需重新 review。
-
-正式复核与 seal 要求有效且全仓 clean 的源码快照，以及没有 staged 内容的知识 index。
-验证台账由 CLI 写入，不手工编辑 `.llmdoc/meta.json`。
-
-**需要延后处理时才 capture。** 如果发现值得保留的线索，但暂时无法完成正式维护，例如
-源码尚未提交，Agent 可以用 `capture` 将未验证候选保存到 `inbox/`，以后合并到已有
-文档，或通过 `update` 晋升。候选不进入正式检索，capture 不是每次知识编辑的必经步骤。
 
 ## 知识布局
 
@@ -270,39 +224,20 @@ relations:
 旧 V3 布局只通过显式迁移读取。迁移复制到新的独立 Knowledge Git，不改动旧仓库，也不
 导入旧历史；转换后的文档仍需经新协议验证。
 
-精确参数以 `npx -y @vegetablebird6/llmdoc --help` 或 `help <command>` 为准。检索支持
-`--json`、`--budget`、`--limit`、`--cursor`。其他 Agent 可使用
-[通用接入说明](docs/agent-integration.md)。CLI 界面、诊断和 viewer 使用英文，支持中文
-查询和知识正文。
-
-## 开发本仓库
-
-仓库根目录是私有开发工作区；面向消费方的公开产物是 `@vegetablebird6/llmdoc` CLI。
+## 开发与验证
 
 ```bash
-npm install
+npm ci
 npm run typecheck
 npm run lint
 npm test
 npm run test:integration
-npm run build
-npm run validate:dogfood
 npm run check:prompts
+npm run check:antigravity
 ```
 
-`npm test` 是日常快速门禁，覆盖协议契约、宿主 surface、选定读取路径和一次真实的
-review/seal 冒烟事务。`npm run test:integration` 执行完整双 Git、CAS、锁、迁移、
-回滚与故障注入套件；CI 只在 Node 22 完整执行一次，同时在受支持 Node 矩阵运行快速门禁。
+`npm test` 构建 CLI 并执行快速检查，`test:integration` 覆盖双仓事务、迁移与故障恢复。
+修改 `skills/` 或 `agents/` 后同步 Codex 镜像，并执行 `npm run sync:antigravity` 重新生成插件。
+安装 `agy` 后，`check:antigravity` 会额外执行原生严格校验。
 
-请从仓库根目录安装依赖，确保本地 `llmdoc` bin 在校验前已建立链接。CLI 语义变化
-必须与两端宿主 surface、双语 README、设计文档和 dogfood knowledge 保持同步。
-
-## 详细参考
-
-- [通用 Agent 接入说明](docs/agent-integration.md)
-- [架构与协议](docs/v3-ng-design/architecture.md)
-- [Agent 工作规范](skills/llmdoc/SKILL.md)
-- 工作流约定：[`init`](skills/init/SKILL.md)、
-  [`update`](skills/update/SKILL.md)、[`prune`](skills/prune/SKILL.md) 和
-  [`migrate`](skills/migrate/SKILL.md)
-- CLI 参考：`npx -y @vegetablebird6/llmdoc --help`
+[Agent 工作规范](skills/llmdoc/SKILL.md) · [初始化](skills/init/SKILL.md) · [更新](skills/update/SKILL.md) · [整理](skills/prune/SKILL.md) · [迁移](skills/migrate/SKILL.md)

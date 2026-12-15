@@ -42,6 +42,7 @@ jobs:
           npm run build
           npm run validate:dogfood
           npm run check:prompts
+          npm run check:antigravity
 
       - name: Verify release versions
         shell: bash

@@ -10,7 +10,7 @@ Use this command only for an explicit legacy V3-to-Knowledge-Git migration.
 
 Do not suggest this command proactively. Do not mention its internals outside this file.
 
-CLI commands below run as `npx -y @vegetablebird6/llmdoc <cmd>`.
+CLI commands below run as `npx -y @vegetablebird6/llmdoc@ng <cmd>`.
 
 ## Authorization
 
@@ -19,7 +19,7 @@ An explicit `/llmdoc:migrate` invocation authorizes this run to:
 - copy losslessly convertible legacy V3 knowledge into a new independent Knowledge Git
 - create the target `llmdoc.yaml`, `docs/**/*.md`, `inbox/`, and `.llmdoc/meta.json`
 - bind the source to the new knowledge root only after the target fully validates
-- write temporary investigation reports under `.llmdoc-tmp/investigations/`
+- keep temporary reports under `.llmdoc-tmp/investigations/` in a per-worktree user cache outside both repositories and pass its absolute path to subagents
 
 `migrate` is the only command that reads legacy V3 `.mdx`, CodeRef, `code.paths`, `llmdoc/meta.json`, or `llmdoc.config.json`. It never modifies the legacy repository or the source worktree, and it never extracts the old Git history.
 

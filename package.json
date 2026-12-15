@@ -10,7 +10,9 @@
     "test:integration": "npm --prefix cli run test:integration",
     "typecheck": "npm --prefix cli run typecheck",
     "validate:dogfood": "npm --prefix cli exec -- vitest run tests/knowledge-dogfood-e2e.test.ts",
-    "check:prompts": "node scripts/check-prompt-budget.mjs"
+    "check:prompts": "node scripts/check-prompt-budget.mjs",
+    "sync:antigravity": "node scripts/sync-antigravity-plugin.mjs",
+    "check:antigravity": "node scripts/sync-antigravity-plugin.mjs --check && npm --prefix cli exec -- vitest run tests/antigravity-plugin.test.ts"
   },
   "devDependencies": {
     "@vegetablebird6/llmdoc": "file:cli",

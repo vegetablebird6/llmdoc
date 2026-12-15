@@ -6,7 +6,7 @@ allowed-tools: Read, Glob, Grep, Bash, Write, Edit, WebSearch, WebFetch
 
 # /llmdoc
 
-Retrieve durable architecture, decisions, constraints, and working agreements from the project's independent Knowledge Git. Run commands as `npx -y @vegetablebird6/llmdoc <cmd>`.
+Retrieve durable architecture, decisions, constraints, and working agreements from the project's independent Knowledge Git. Run commands as `npx -y @vegetablebird6/llmdoc@ng <cmd>`.
 
 ## Dual-Repository Model
 
@@ -38,10 +38,10 @@ Stop when context suffices. Verify exact facts in source, tests, and Git within 
 ## Operating Rules
 
 - Preserve and reuse `LLMDOC_STATE`; do not replay prior reads unless evidence changed or the task moved.
-- Temporary investigation notes belong in `.llmdoc-tmp/`, not in the Knowledge Git.
+- Resolve `.llmdoc-tmp/` in a per-worktree user cache outside both repositories. Pass its absolute path to subagents. If unavailable, return notes in chat.
 - Publish with `review` → `review --confirm <reviewId>` → `commit --review <reviewId>`. Use `capture` only to defer a finding and `update` to process candidates. Never hand-edit `.llmdoc/meta.json`.
 - Review and seal require valid source HEAD, clean source worktree/index, and knowledge index matching HEAD. `cleanupRequired` means published. Inspect `sync` before continuing.
-- Align with the user before non-trivial code edits. No binding? suggest `/llmdoc:init` or `/llmdoc:bind`; legacy V3 layout? suggest `/llmdoc:migrate`; after durable knowledge changes, run `/llmdoc:update`.
+- Align with the user before non-trivial code edits. When unbound, use `/llmdoc:init` for a new Knowledge Git or `llmdoc bind` for an existing one. Migrate only on explicit request. After durable changes, run `/llmdoc:update`.
 - Topology or routing work: read [Knowledge Topology](references/knowledge-topology.md). Host startup guidance: read [Startup Configuration](references/startup-config.md).
 
 ## Reflection Gate

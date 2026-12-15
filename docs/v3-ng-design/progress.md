@@ -2442,7 +2442,7 @@ Linux 无本机环境时：以现有 `ubuntu-latest` CI（`npm ci` → typecheck
 
 取舍与证据
 
-- 对照 [上游 3.9.0](https://github.com/TokenRollAI/llmdoc/commit/968a09a2c4bf368cf32f322dada4f6e957b04cd9)。采用 NUL 分隔的 Git 路径清单与检索回归。多来源需要另定身份和有效性规则，预加载、查询遥测、自动整理和新增宿主缺少当前需求，保留现有只读检索、显式复核和单次发布协议。
+- 对照 [上游 3.9.0](https://github.com/TokenRollAI/llmdoc/commit/968a09a2c4bf368cf32f322dada4f6e957b04cd9)。采用 NUL 分隔的 Git 路径清单与检索回归。多来源需要另定身份和有效性规则，预加载、查询遥测和自动整理缺少当前需求，保留现有只读检索、显式复核和单次发布协议。
 - 参考 [adr-tools](https://github.com/npryce/adr-tools#usage) 的决策替代关系和 [llm-wiki-cli](https://github.com/JanYork/llm-wiki-cli/tree/main/benchmarks) 的预期命中文档，用临时双仓验证首条结果、翻页、历史术语和不应命中的路径。
 - 本机近期 9 次 Hook 启动都重新验证了 npm 包元数据。热缓存下各测 3 次，原命令 3 次发起元数据 GET，固定插件版本并使用 `--prefer-offline` 后为 0 次。冷缓存和 npm 审计仍可能联网。
 
@@ -2451,3 +2451,12 @@ Linux 无本机环境时：以现有 `ubuntu-latest` CI（`npm ci` → typecheck
 - `npm run test:integration` 通过 27 个文件、273 项，4 项 Windows 专用测试未运行。临时仓库隔离全局 Git 配置，用真实路径消除 macOS 临时目录别名对绑定测试的影响。
 - 类型检查、lint、Codex 集成检查、提示预算及三种 Hook 的正常和失败路径通过。两个已有绑定只读复测共 74 篇文档，源码版本、知识版本和状态计数与改动前一致。
 - 独立复核通过。覆盖索引拒写、旧版 Git 不支持 `cat-file -Z` 的模拟环境、路径边界、分页和多后继排序。未在 Windows 实机验证。
+
+## 2026-12-15 · Antigravity 原生插件
+
+新增可单独安装的 Antigravity 插件，保留 ng 的五个技能、三个角色和双仓协议。宿主仅接入 SessionStart。CLI 负责解析用户绑定，插件不根据源码目录猜测知识仓，不向会话注入知识正文，不写任一仓库，不触发额外回合。
+
+验收使用临时配置和源码、知识双仓。无 `llmdoc/` 的外置绑定应返回正确状态，旧目录不能代替绑定。检查无工作区、解析失败、运行时不可用和脏源码。使用官方 `agy` 严格验证并在隔离目录安装，核对组件、镜像一致性和版本。若需更改绑定协议、写入源码或降低发布检查，停止并重新评估。
+
+- macOS 上使用 `agy 1.5.31` 严格校验无发现，临时配置安装后识别 5 个技能、3 个子 Agent、1 个 Hook。直接执行安装副本的 Hook，真实 npm 运行时识别外置知识仓、1 篇未验证文档和脏源码。未在登录态交互会话和 Windows 上验证。
+- `npm run test:integration` 通过 28 个文件、276 项，4 项 Windows 专用测试跳过。宿主检查覆盖版本一致性、失效降级、外置绑定和旧目录误识别。独立审查后统一 ng 包入口、外置临时笔记规则和宿主权限说明。
