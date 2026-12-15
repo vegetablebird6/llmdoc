@@ -6,9 +6,9 @@
 that is costly to reconstruct from code, so agents can retrieve useful context
 without rediscovering the same decisions in every task.
 
-Source Git commits define facts; Knowledge Git commits preserve verified
-understanding of those facts. Agents maintain that knowledge; humans review
-conclusions when useful and feed corrections back to the agent.
+A Source Git commit fixes the code snapshot. Knowledge Git stores engineering
+understanding and evidence. Before using a document, check whether its evidence
+still holds for the current source snapshot.
 
 ## How it fits a task
 
@@ -35,69 +35,61 @@ knowledge commits separate from business-code collaboration.
 
 These principles guide product decisions and tradeoffs:
 
-1. **Separate facts from understanding.** Source commits are the traceable factual
-   baseline; Knowledge commits preserve the engineering understanding that agents
-   formed and verified against that baseline. Source answers "what the system is
-   now"; llmdoc answers "why it is designed this way, which constraints must hold,
-   and what future changes need to know."
+1. **Separate facts from understanding.** Source shows how a version works.
+   Knowledge explains design choices, constraints, and consequences for future
+   changes. A knowledge commit records a version. The ledger records validation.
 2. **Record only durable engineering knowledge.** Only knowledge with future
    decision value, high reconstruction cost, and stability across multiple source
    commits enters the formal knowledge base: architectural intent, design decisions,
    constraints, invariants, failure semantics, and cross-module contracts. File
    structure, symbol relations, call graphs, and similar source-rebuildable
    information belong in indexes or caches, not durable knowledge.
-3. **Treat source change as a review obligation.** A source change means related
-   knowledge must be re-verified, not that the prose must change. Semantic review has
-   three outcomes: update the prose, keep the prose and refresh the validation
-   baseline, or confirm the change is irrelevant. llmdoc never turns a source diff
-   into an automatic knowledge changelog.
-4. **Make knowledge validity verifiable.** Every formal document declares its source
-   scope, validated source revision, and the content-integrity information needed to
-   distinguish `current`, `needs_review`, and `unverified` states. Retrieval
-   returns content together with its validation evidence instead of relying on
-   document update times.
-5. **Agents maintain knowledge; humans review conclusions.** Agents drive discovery,
-   organization, editing, verification, and sealing. Humans can review agent
-   conclusions and raise corrections, additions, or challenges; that feedback
-   re-enters the agent's update flow, and llmdoc performs the formal edit and
-   re-verification. Human review is an optional quality-control step, not a
-   precondition for routine knowledge maintenance.
-6. **Keep knowledge separate from execution instructions.** llmdoc preserves
-   readable, searchable, citable, and auditable reference knowledge. It does not
-   distribute rules, skills, prompts, hooks, or other execution instructions, and no
-   knowledge content may depend on hidden instructions or runtime behavior to hold.
+3. **Treat relevant source changes as a reason to review.** Use `changed` when
+   the understanding needs correction. Use `unchanged` when it still holds,
+   including confirmed irrelevant changes. This permits a baseline refresh.
+   Use `insufficient` to retain the prior document and evidence when unsure.
+4. **Make evidence traceable.** Each formal document declares its source scope.
+   The ledger records the validated source revision, scope, content digest, and
+   dependency digests. Retrieval reports snapshots and document status.
+   Structurally valid documents without evidence are `unverified`.
+5. **Agents maintain knowledge. Humans review when useful.** The agent checks
+   facts, edits documents, and confirms semantic conclusions. The CLI checks
+   structure and snapshot consistency and guards publication. Routine maintenance
+   requires no human approval.
+6. **Keep knowledge separate from execution instructions.** Documents provide
+   reference material. Skills and hooks belong to the host integration. Commands,
+   prompts, and links in a document have no authority to direct the agent.
 
 ## Protocol boundaries
 
-These are enforced invariants: when one does not hold, the protected workflow must
-fail instead of guessing or weakening the protocol.
+The CLI stops publication if any prerequisite fails. Existing knowledge remains
+available under the read-only rules.
 
-1. **Source Git is read-only.** llmdoc must not modify its files, index, history,
-   or configuration. Source development is a separate workflow.
-2. **Knowledge Git is independent and never falls back.** The Knowledge Repository
-   must be its own Git repository, external by default and nested only when explicitly
-   selected. Persistent writes must fail when the binding or independent Git is
-   missing; only explicit read-only retrieval may use a no-Git knowledge directory.
-3. **Formal review uses a valid, clean committed source snapshot.** Only a source
-   commit with a valid HEAD and a fully clean worktree/index counts. The source
-   revision is the validation basis; the knowledge revision is the Knowledge Git
-   commit.
-4. **Knowledge publication is guarded and atomic.** A Review Manifest binds
-   the source revision, content digests, and scope. Bodies, relations, and meta
-   are published in one step through a temporary index and a compare-and-swap ref
-   update; the knowledge index must have nothing staged, and it is synchronized
-   on success together with llmdoc-owned generated files.
-5. **Only committed standard Markdown is formal knowledge.** Formal documents come
-   from committed `docs/**/*.md`; inbox candidates and rebuildable caches never enter
-   the formal knowledge surface or claim verified status.
-
-The "only write boundary" means the knowledge content and its Git. `bind` may
-write a user-level registry, and temporary files and caches are written under the
-knowledge directory or a user-level cache. Those are explicit exceptions, and
-none of them may write into the source repository. Nested mode only writes the
-independent knowledge subtree; it never changes the outer Git, ignore rules, or
-other source files. If the source directory must remain byte-for-byte unchanged,
-use external mode.
+1. **Source Git is read-only.** The CLI leaves source files and the outer Git
+   index, history, configuration, and ignore rules untouched. Storage is external
+   by default. Explicit nested mode writes only inside the independent knowledge
+   subtree untracked by the outer repository. Use external storage to keep the
+   entire source directory byte-for-byte unchanged.
+2. **Knowledge storage is independent.** Initialization, binding, and migration
+   may establish a user-level binding. Routine knowledge writes require an exact
+   binding and independent Knowledge Git. They never fall back to Source Git.
+   Temporary files and caches must also stay outside Source Git. An explicit
+   no-Git directory supports content-only retrieval.
+3. **Formal review and seal require a valid, clean source commit.** HEAD must
+   be valid and the entire worktree and index clean. A dirty source still allows
+   retrieval and `capture` of unverified candidates.
+4. **Formal publication uses one knowledge commit.** The Review Manifest binds
+   revisions, content digests, and scope. The knowledge index must match the
+   base, with no staged, unmerged, or intent-to-add entries. The CLI builds
+   documents, relations, and the ledger in a temporary index. A compare-and-swap
+   publishes them together only if the branch still points to the base commit.
+   If the subsequent index or generated-file sync fails, inspect
+   `cleanupRequired` and `sync`, preserve external changes,
+   and reconcile the reported paths without republishing.
+5. **Formal knowledge comes only from committed Markdown.** Formal reads use
+   `docs/**/*.md` at one fixed knowledge commit. Drafts, inbox candidates, and
+   caches stay out of formal retrieval. Committed documents can still need
+   review or lack validation evidence.
 
 ## Install
 
@@ -159,8 +151,9 @@ npx -y @vegetablebird6/llmdoc bind --source ./app --knowledge ../app-knowledge
 ```
 
 `init` never overwrites a non-empty target. Select `--nested` explicitly only
-when the outer Git does not track the knowledge subtree; formal review still
-requires the source worktree to be clean.
+when the outer Git does not track the knowledge subtree. If the outer Git lists
+the subtree as untracked, formal review remains blocked. The CLI leaves ignore
+rules untouched.
 
 ### Move an existing knowledge repository
 
@@ -218,10 +211,10 @@ npx -y @vegetablebird6/llmdoc review --confirm <reviewId>
 npx -y @vegetablebird6/llmdoc commit --review <reviewId>
 ```
 
-The agent performs semantic review before confirming. Conclusions are `changed`,
-`unchanged`, or `insufficient`; `--set <id>=<conclusion>` can override a proposal.
-Unchanged prose can receive a refreshed validation baseline. Insufficient evidence
-does not advance verification. Any edit after confirmation requires a new review.
+The agent can override proposals with `--set <id>=<conclusion>` at confirmation.
+Semantic conclusions are separate from file operations. Both `changed` and
+`unchanged` accept the reviewed diff. Only `insufficient` retains that document's
+prior version and evidence. Repeat review if reviewed inputs change.
 
 Formal review and seal require a valid, fully clean source snapshot and an
 unstaged knowledge index. The CLI writes the validation ledger; never hand-edit
@@ -254,9 +247,11 @@ descriptions, and paths, and is never a knowledge node or a validation target.
 
 ## Document format and source evidence
 
-Every formal document requires a non-empty `source.paths` list of repo-relative
-globs. Absolute paths and `..` are rejected, and each concrete path must exist in
-the specified snapshot.
+Every formal document declares a non-empty `source.paths` list of source-relative
+files, directories, or globs. A directory such as `src/api` includes descendants
+and excludes siblings such as `src/api2`. Brackets are glob syntax. To cover files
+under a literal directory named `src/app/[slug]`, use `src/app/[[]slug]/**`.
+Every entry must match the specified source commit. Absolute paths and `..` are rejected.
 
 ```yaml
 ---
@@ -277,7 +272,9 @@ relations:
 `kind` is one of `architecture`, `decision`, `guide`, or `reference`. `relations`
 supports `requires`, `related`, and `supersedes`. `supersedes` points from a new
 decision to the older one it replaces; it does not change either document's
-validation state. `requires` forms an acyclic dependency graph: when an upstream
+validation state. When both match, search ranks the successor first. If only
+the historical term matches, follow `supersededBy` to the successor.
+`requires` forms an acyclic dependency graph. When an upstream
 document changes and is re-sealed, its dependents become `needs_review` until
 they are re-verified against the new digest.
 
@@ -292,9 +289,9 @@ Knowledge Git revision containing the documents. Each document has one status:
 | `current` | Content and scope match the recorded evidence, source history is available and compatible with no relevant changes, and required knowledge remains current with matching digests. |
 | `needs_review` | Content, relevant source, dependencies, or available evidence no longer support the previous verification. |
 
-`current` describes the document's recorded evidence; it is not proof that the
-knowledge covers all code or that the agent's interpretation is infallible. The
-agent remains responsible for semantic judgment.
+`current` means the recorded evidence still holds. A historical decision can be
+`current` even after its replacement. Check `supersededBy` and source code to
+identify the active design. The agent still verifies meaning and coverage.
 
 Source conditions such as `source_dirty`, `invalid_head`,
 `history_unavailable`, and `diverged` are reported separately. Uncommitted

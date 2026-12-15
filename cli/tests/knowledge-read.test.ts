@@ -11,7 +11,7 @@ import { loadKnowledgeForRead } from "../src/lib/knowledge/read.js";
 import { searchKnowledge } from "../src/lib/knowledge/search.js";
 import { projectKnowledgeViewerState } from "../src/lib/knowledge/viewer-state.js";
 import { initKnowledgeRepository } from "../src/lib/knowledge/init.js";
-import { expectKnowledgeError } from "./knowledge-helpers.js";
+import { expectKnowledgeError, knowledgeDoc } from "./knowledge-helpers.js";
 import { commitFile, git, head, initRepo, makeTempDir, realPath, snapshotWorktree, sourceIndexBytes, writeFile } from "./knowledge-helpers.js";
 
 const createdDirs: string[] = [];
@@ -148,6 +148,17 @@ const BASE_DOCS: Record<string, string> = {
 };
 
 describe("knowledge read resolution", () => {
+  it.skipIf(process.platform === "win32")("keeps batch blobs aligned across a newline in a document path", async () => {
+    const fixture = await setupKnowledge("llmdoc-batch-path-", {
+      "a\nb.md": kdoc("guide", "First"),
+      "next.md": kdoc("guide", "Second")
+    });
+    const loaded = await loadKnowledgeForRead({ sourceInput: fixture.source, registryDir: fixture.registryDir });
+    expect(loaded.model.byId.get("a\nb.md")?.title).toBe("First");
+    expect(loaded.model.byId.get("next.md")?.title).toBe("Second");
+    expect(loaded.validity.byId.get("next.md")?.status).toBe("current");
+  });
+
   it("reads committed docs from the fixed knowledge HEAD at any depth and excludes inbox/cache", async () => {
     const fixture = await setupKnowledge("llmdoc-knowledge-read-", BASE_DOCS);
     const committedKnowledge = head(fixture.knowledge);
@@ -326,6 +337,41 @@ describe("knowledge read resolution", () => {
 });
 
 describe("knowledge read CLI surface", () => {
+  it("keeps matching sibling decisions in relevance order when promoting both ahead of history", async () => {
+    const fixture = await setupKnowledge("llmdoc-decision-siblings-", {
+      "old.md": knowledgeDoc("decision", "Retry retry retry retry"),
+      "a.md": knowledgeDoc("decision", "Rate limit", { body: "# Limits\n\nRetry later.", supersedes: ["old.md"] }),
+      "z.md": knowledgeDoc("decision", "Retry strategy", { supersedes: ["old.md"] })
+    });
+    const { model, validity } = await loadKnowledgeForRead({ sourceInput: fixture.source, registryDir: fixture.registryDir });
+    const { results } = searchKnowledge({ model, validity, query: "retry" });
+    expect(results.map((hit) => hit.id)).toEqual(["z.md", "a.md", "old.md"]);
+    expect(results[0]!.score).toBeGreaterThan(results[1]!.score);
+  });
+
+  it("ranks a matching successor before the historical decision without changing either status", async () => {
+    const fixture = await setupKnowledge("llmdoc-decision-rank-", {
+      "old.md": knowledgeDoc("decision", "Retry retry retry", { body: "# Legacy retry\n\nBackoff was fixed." }),
+      "new.md": knowledgeDoc("decision", "Retry with jitter", { supersedes: ["old.md"] })
+    });
+    const search = async (query: string, ...args: string[]) => {
+      const result = await withRegistryDir(fixture.registryDir, () =>
+        runCli(["--json", "search", query, "--limit", "1", ...args], fixture.source)
+      );
+      expect(result.exitCode).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    const page = await search("retry");
+    expect(page.results).toMatchObject([{ id: "new.md", status: "current", supersedes: ["old.md"] }]);
+    const history = await search("retry", "--cursor", page.pagination.nextCursor);
+    expect(history.results).toMatchObject([{ id: "old.md", status: "current", supersededBy: ["new.md"] }]);
+    expect((await search("backoff")).results).toMatchObject([{ id: "old.md", supersededBy: ["new.md"] }]);
+
+    commitFile(fixture.knowledge, "docs/new.md", knowledgeDoc("decision", "Retry with new limits", { supersedes: ["old.md"] }), "unreviewed change");
+    expect((await search("retry")).results).toMatchObject([{ id: "new.md", status: "needs_review" }]);
+    expect((await search("backoff")).results).toMatchObject([{ id: "old.md", status: "current" }]);
+  });
+
   it("uses a bound cwd for bare commands and never exposes source-side legacy documents", async () => {
     const fixture = await setupKnowledge("llmdoc-knowledge-read-cwd-", BASE_DOCS);
     commitFile(
@@ -419,9 +465,11 @@ describe("knowledge read CLI surface", () => {
   it("emits structured KnowledgeError JSON with exit 2 for invalid knowledge read inputs", async () => {
     const fixture = await setupKnowledge("llmdoc-knowledge-read-err-", BASE_DOCS);
 
-    const escape = await runCli(["--json", "context", "--files", "../outside.ts", "--knowledge", fixture.knowledge], fixture.base);
-    expect(escape.exitCode).toBe(2);
-    expect((JSON.parse(escape.stdout) as { error: { code: string } }).error.code).toBe("E_INVALID_SOURCE_FILE");
+    for (const file of ["../outside.ts", "src/../../outside.ts", "..", ".", "src//api.ts", "C:\\outside.ts"]) {
+      const escape = await runCli(["--json", "context", "--files", file, "--knowledge", fixture.knowledge], fixture.base);
+      expect(escape.exitCode, file).toBe(2);
+      expect((JSON.parse(escape.stdout) as { error: { code: string } }).error.code).toBe("E_INVALID_SOURCE_FILE");
+    }
 
     const badKind = await runCli(["--json", "index", "--kind", "bogus", "--knowledge", fixture.knowledge], fixture.base);
     expect(badKind.exitCode).toBe(2);

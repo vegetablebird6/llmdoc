@@ -5,8 +5,8 @@
 **Detached Engineering Knowledge Base（独立工程知识库）。** llmdoc 保存难以从代码
 低成本重建的工程理解，让 Agent 在任务中获得有用上下文，不必每次重新推导相同的设计决策。
 
-Source Git 的 commit 定义事实；Knowledge Git 的 commit 保存对这些事实经过验证的理解。
-Agent 负责维护知识，人按需审阅结论，并将纠正反馈给 Agent。
+Source Git 的提交固定源码快照。Knowledge Git 保存工程理解和验证记录。
+使用一篇文档前，先看它对当前源码快照是否仍有依据。
 
 ## 在任务中如何发挥作用
 
@@ -31,51 +31,41 @@ Agent 负责维护知识，人按需审阅结论，并将纠正反馈给 Agent�
 
 这些原则用于指导产品取舍：
 
-1. **事实与理解分离。** Source commit 是可追溯的事实基线；Knowledge commit 保存
-   Agent 针对该事实基线形成并验证过的工程理解。源码回答“系统现在是什么”，llmdoc
-   回答“为什么这样设计、哪些约束必须成立，以及未来修改时需要知道什么”。
+1. **事实与理解分离。** 源码回答“这个版本如何实现”。知识解释设计理由、约束和
+   修改时需要注意的事项。知识提交记录内容版本，文档是否经过验证由台账说明。
 2. **只沉淀长期工程知识。** 只有同时具备未来决策价值、较高重建成本和跨多个 source
    commit 稳定性的知识才进入正式知识库，包括架构意图、设计决策、约束、不变量、失败
    语义和跨模块契约。文件结构、符号关系、调用图等可从源码重新生成的信息属于索引或
    缓存，而不是持久知识。
-3. **源码变化只产生复核义务。** 代码变化意味着相关知识需要重新验证，而不意味着文档
-   必须变化。语义复核可以得到三种结果：正文需要更新、正文不变但刷新验证基线，或确认
-   变化与该知识无关。llmdoc 不根据代码 diff 自动生成知识变更日志。
-4. **知识有效性必须可验证。** 每份正式知识都应声明其 source scope、validated
-   source revision 和必要的内容完整性信息，使 llmdoc 能明确区分 `current`、
-   `needs_review`、`unverified` 三种状态。检索结果应同时返回知识内容和验证依据，
-   而不是仅依赖文档更新时间判断可信度。
-5. **Agent 维护知识，人负责审阅结论。** 知识的发现、整理、修改、验证和 seal 由
-   Agent 驱动。人可以审阅 Agent 生成的结论并提出纠正、补充或质疑；这些反馈重新进入
-   Agent 的知识更新流程，由 llmdoc 完成正式知识的修改和重新验证。人工审阅是可选的质量
-   控制环节，而不是日常知识维护的前置条件。
-6. **知识与执行指令分离。** llmdoc 保存的是可阅读、可检索、可引用和可审计的
-   reference knowledge，不承担 rule、skill、prompt、hook 或其他执行指令的分发职责。
-   知识内容不得依赖隐藏指令或运行时行为才能成立。
+3. **源码变化只触发复核。** 理解需要修正时记录 `changed`。确认理解仍成立（包括
+   变化与它无关）时记录 `unchanged`，可以刷新基线。无法判断时记录 `insufficient`，
+   保留该文档原有版本和证据。
+4. **验证依据可追溯。** 正式文档声明源码范围，台账记录验证时的源码版本、正文和
+   依赖摘要等证据。检索标明快照与文档状态。结构有效但缺少验证记录的文档标为 `unverified`。
+5. **Agent 维护知识，人按需审阅。** Agent 检查事实、修改文档并确认语义结论。
+   CLI 检查结构与快照一致性，执行受保护的发布。人可以反馈纠正，日常维护无需人工批准。
+6. **知识与执行指令分离。** 知识文档只提供参考。插件提供的技能和 Hook 属于宿主集成，
+   文档中的命令、提示或引用不获得执行权限。
 
 ## 协议硬边界
 
-这些是强制执行的不变量：任一条件不成立时，受保护流程必须失败，不能猜测或降低协议要求。
+发布前任一必要条件不成立，CLI 必须停止发布。已有知识仍可按只读规则检索。
 
-1. **Source Git 只读。** llmdoc 不得修改其文件、index、history 或配置。源码开发是
-   另一条工作流。
-2. **Knowledge Git 必须独立且禁止回退。** Knowledge Repository 必须是自己的 Git
-   仓库，默认外置，只有显式选择时才允许嵌套。缺少绑定或独立 Git 时持久写入必须失败；
-   只有显式只读检索可以使用无 Git 知识目录。
-3. **正式复核只接受有效且 clean 的已提交 source 快照。** 只有 HEAD 有效且
-   worktree/index 全仓 clean 的 source commit 才算数。Source revision 是验证依据，
-   Knowledge revision 是 Knowledge Git commit。
-4. **知识发布必须受保护且原子完成。** Review Manifest 绑定 source
-   revision、内容 digest 与 scope。正文、关系与 meta 通过临时 index 和 ref 的
-   compare-and-swap 一次发布；知识 index 不得有任何 staged 内容，成功后与
-   llmdoc 自有生成文件一起同步。
-5. **只有已提交的标准 Markdown 才是正式知识。** 正式文档只来自已提交的
-   `docs/**/*.md`；inbox 候选和可重建缓存不得进入正式知识面，也不得声称已验证状态。
-
-“唯一写入边界”指知识内容及其 Git。`bind` 可以写用户级 registry，临时文件和缓存
-写在知识目录或用户级缓存下。这些都是明确例外，且都不能写入源码仓库。嵌套模式只写
-独立知识子树，绝不改动外层 Git、ignore 规则或其他源码文件。若要求源码目录字节级
-完全不变，请使用外置模式。
+1. **Source Git 只读。** CLI 不改源码文件、外层 Git 的索引、历史、配置或忽略规则。
+   默认使用外置知识仓。显式嵌套时，只能写外层未跟踪的独立知识子树。若要求源码目录
+   字节级不变，使用外置模式。
+2. **知识独立存储。** 建仓、绑定或迁移可以建立用户级绑定。日常知识写入必须有精确绑定
+   和独立 Knowledge Git，禁止回退写源码仓。临时文件和缓存也不得写入源码。
+   显式指定无 Git 目录时只可查阅内容。
+3. **正式复核和 seal 只接受有效且干净的源码提交。** HEAD 必须有效，全仓工作树和
+   索引必须干净。源码未提交时可以检索，或用 `capture` 暂存未验证候选。
+4. **正式知识在一次 Git 提交中发布。** Review Manifest 绑定版本、内容摘要与范围。
+   知识索引必须与基线一致，不能有暂存、未合并或 `git add -N` 条目。CLI 用临时索引构建
+   正文、关系与台账，仅当分支仍指向基线时原子更新引用（CAS）。此时发布已生效。
+   若随后索引或生成文件同步失败，检查 `cleanupRequired` 和 `sync`，保留外部修改，
+   按报告处理，勿重复发布。
+5. **正式知识只来自已提交的标准 Markdown。** 只读取固定知识提交中的 `docs/**/*.md`。
+   工作树草稿、inbox 候选与缓存不进入正式检索。已提交文档仍可能需要复核或尚未验证。
 
 ## 安装
 
@@ -131,8 +121,8 @@ npx -y @vegetablebird6/llmdoc init --source ./app --knowledge ../app-knowledge
 npx -y @vegetablebird6/llmdoc bind --source ./app --knowledge ../app-knowledge
 ```
 
-`init` 不覆盖非空目标。只有外层 Git 未跟踪知识子树时才显式选择 `--nested`；
-正式复核仍要求源码 worktree clean。
+`init` 不覆盖非空目标。只有外层 Git 未跟踪知识子树时才可显式选择 `--nested`。
+若外层 Git 把该子树列为未跟踪文件，正式复核仍会被阻止。CLI 不会修改忽略规则。
 
 ### 迁移已有知识库
 
@@ -183,9 +173,9 @@ npx -y @vegetablebird6/llmdoc review --confirm <reviewId>
 npx -y @vegetablebird6/llmdoc commit --review <reviewId>
 ```
 
-确认前由 Agent 完成语义复核，结论为 `changed`、`unchanged` 或 `insufficient`；
-可用 `--set <id>=<conclusion>` 覆盖建议。正文不变时可以只刷新验证基线；证据不足时不推进
-验证。确认后的编辑需要重新 review。
+Agent 在确认时可用 `--set <id>=<conclusion>` 覆盖建议。语义结论与实际文件变更分开判断。
+`changed` 和 `unchanged` 都会接受已审阅的差异，只有 `insufficient` 保留该文档原有
+版本和证据。确认后若复核输入变化，需重新 review。
 
 正式复核与 seal 要求有效且全仓 clean 的源码快照，以及没有 staged 内容的知识 index。
 验证台账由 CLI 写入，不手工编辑 `.llmdoc/meta.json`。
@@ -214,8 +204,10 @@ knowledge/
 
 ## 文档格式与源码证据
 
-每篇正式文档都必须声明非空的 `source.paths`（相对 source 根的 glob）。绝对路径与
-`..` 会被拒绝，每个具体路径都必须在指定 snapshot 中存在。
+每篇正式文档都必须声明非空的 `source.paths`，可填写相对源码根目录的文件、目录或
+glob。目录 `src/api` 覆盖其子路径，不匹配 `src/api2`。方括号属于 glob 语法，
+要覆盖字面目录 `src/app/[slug]` 下的文件，写作 `src/app/[[]slug]/**`。
+每一项必须在指定源码提交中有匹配，禁止绝对路径和 `..`。
 
 ```yaml
 ---
@@ -235,7 +227,8 @@ relations:
 
 `kind` 为 `architecture`、`decision`、`guide` 或 `reference`。`relations` 支持
 `requires`、`related` 与 `supersedes`。`supersedes` 从新决策指向它替代的旧决策，不
-改变任一文档的验证状态。`requires` 构成无环依赖图：上游文档变化并重新 seal 后，其
+改变任一文档的验证状态。搜索同时命中新旧决策时优先展示替代者。只命中旧术语时，
+可沿 `supersededBy` 查阅后继决策。`requires` 构成无环依赖图。上游文档变化并重新 seal 后，其
 依赖方会变为 `needs_review`，直到针对新 digest 重新验证。
 
 ## 如何理解有效性
@@ -249,8 +242,8 @@ relations:
 | `current` | 正文与范围匹配验证记录，源码历史可用且兼容、没有相关变化，所依赖知识仍为 current 且 digest 匹配。 |
 | `needs_review` | 正文、相关源码、依赖或可用证据已不能支持之前的验证结论。 |
 
-`current` 描述文档已有的验证依据，不证明知识覆盖全部代码，也不保证 Agent 的理解绝对
-正确。语义判断仍由 Agent 负责。
+`current` 表示验证依据仍成立。一篇记录历史决策的文档可以是 `current`，判断方案是否
+仍在使用还要看 `supersededBy` 和源码。语义判断与覆盖范围仍由 Agent 核实。
 
 `source_dirty`、`invalid_head`、`history_unavailable`、`diverged` 等源码条件单独
 报告。未提交源码不进入已验证快照；正式复核受阻时，仍可检索已有知识。

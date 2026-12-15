@@ -71,7 +71,7 @@ export function buildStatusPayload(context: KnowledgeWriteContext): StatusPayloa
     sourceBlockers: copyBlockers(context),
     historyAvailable: context.validity.historyAvailable,
     lastGlobalReviewRevision: context.validity.lastGlobalReviewRevision,
-    index: { clean: context.knowledgeClean.stagedPaths.length === 0, stagedPaths: [...context.knowledgeClean.stagedPaths] },
+    index: context.knowledgeIndex,
     drafts,
     documents: counts,
     reviewObligations,

@@ -1,22 +1,13 @@
 import { Minimatch } from "minimatch";
 
-export function matchesCodePathPattern(pattern: string, repoRelativePath: string): boolean {
-  const normalizedPattern = normalizeCodePathPattern(pattern);
-  if (normalizedPattern === repoRelativePath) {
-    return true;
-  }
-  if (!/[*?[\]{}]/.test(normalizedPattern)) {
-    return false;
-  }
-  return new Minimatch(normalizedPattern, { dot: true, nocase: false }).match(repoRelativePath);
-}
-
-function normalizeCodePathPattern(pattern: string): string {
-  let normalized = pattern.replaceAll("\\", "/");
-  while (normalized.startsWith("./")) {
-    normalized = normalized.slice(2);
-  }
-  return normalized.replace(/\/+$/, "");
+/** Match canonical source.paths identically for scope validation, routing and review. */
+export function compileSourcePath(pattern: string) {
+  const glob = /[*?[\]{}]/.test(pattern) ? new Minimatch(pattern, { dot: true, nocase: false }) : null;
+  const prefix = `${pattern}/`;
+  return {
+    isGlob: glob !== null,
+    matches: (file: string) => file === pattern || (glob ? glob.match(file) : file.startsWith(prefix))
+  };
 }
 
 const WORD_SEGMENTER = new Intl.Segmenter("zh-CN", { granularity: "word" });

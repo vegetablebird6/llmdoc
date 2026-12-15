@@ -11,19 +11,22 @@
 // The scoped alias is still used so a same-name local `file:` dependency without a
 // built bin cannot shadow the hook runtime.
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 const SCOPED_PACKAGE = "@vegetablebird6/llmdoc-hook-runtime@npm:@vegetablebird6/llmdoc";
 const LAUNCH_TIMEOUT_MS = 60_000;
 const KNOWN_EVENTS = new Set(["session-start", "stop", "compact"]);
 
 const requestedEvent = process.argv[2] ?? "";
+const version = pluginVersion();
 
 if (!KNOWN_EVENTS.has(requestedEvent)) {
   emitFailOpen("stop", `unknown hook event: ${requestedEvent || "<missing>"}`);
+} else if (!version) {
+  emitFailOpen(requestedEvent, "missing or invalid plugin version");
 } else {
-  // Single safe command string (fixed tokens only) avoids shell args escaping issues
-  // on Windows and Linux and keeps the scoped alias un-shadowable.
-  const launchCommand = ["npx", "-y", `--package=${SCOPED_PACKAGE}`, "--", "llmdoc", "hook", requestedEvent].join(" ");
+  // An exact version lets npm reuse warm metadata without pinning an old dist-tag across plugin upgrades.
+  const launchCommand = ["npx", "-y", "--prefer-offline", `--package=${SCOPED_PACKAGE}@${version}`, "--", "llmdoc", "hook", requestedEvent].join(" ");
   const result = spawnSync(launchCommand, {
     shell: true,
     stdio: ["inherit", "pipe", "pipe"],
@@ -40,6 +43,16 @@ if (!KNOWN_EVENTS.has(requestedEvent)) {
     process.exitCode = 0;
   } else {
     emitFailOpen(requestedEvent, describeFailure(result));
+  }
+}
+
+function pluginVersion() {
+  try {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    // Only shell-safe, exact release versions from the plugin itself may enter the command.
+    return typeof version === "string" && /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) ? version : null;
+  } catch {
+    return null;
   }
 }
 

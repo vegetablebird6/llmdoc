@@ -2,7 +2,7 @@
 
 本文件为用户评审收敛后的实现基线。命令示例是目标接口，不应直接当作当前 CLI 使用说明。
 
-> Source Git commits define facts; Knowledge Git commits preserve verified understanding of those facts.
+> Source Git 固定源码快照，Knowledge Git 保存工程理解及其验证依据。是否仍适用按文档判断。
 
 ## 1. 运行时边界
 
@@ -58,7 +58,9 @@ relations:
 
 kind 为 architecture / decision / guide / reference。decision 写 Context、Decision、Why、Consequences，可描述被替代的决策及适用范围，不以旧决策冒充当前行为。每篇正式项目文档必须声明非空 `source.paths`；无法绑定项目证据的通用个人知识暂不纳入正式项目知识。glob 禁止绝对路径和 `..`，具体路径必须在指定 snapshot 存在；glob 零匹配需要诊断，不静默认定已验证。
 
-decision 支持 `relations.supersedes: [decisions/old.md]`，从新决策指向旧决策；目标须存在且为 decision，禁止自引用和环。旧文档保留历史价值，检索标注被替代及替代者，默认优先展示当前决策。删除/重命名同步关系；supersedes 不改变文档的验证状态，也不等于自动验证旧文档。
+`source.paths` 的存在性检查、`context --files` 和已提交变更检测共用匹配规则。普通路径匹配自身或以 `/` 分隔的子路径，glob 按模式匹配。方括号目录中的文件可用 `src/app/[[]slug]/**` 匹配。Git 文件清单按 NUL 分隔，保留制表符、换行及空白。`context` 只在 Windows 将反斜线转为路径分隔符。知识文档按批读取，文件名含换行时单独取对应 blob。
+
+decision 通过 `relations.supersedes` 从新决策指向旧决策。目标须为已存在的 decision，禁止自引用和环。搜索在分页前将同一替代链中命中的后继排在旧决策之前，保留词法分数。同一旧决策有多个直接后继时，按原始相关性处理尚未排入结果的后继。只命中历史文档时仍返回它和 `supersededBy`，不引入未命中的正文。替代关系不改变文档的验证状态，`current` 也可描述一篇有充分依据的历史决策。
 
 知识是 **reference data**，不是可执行 rules/skills。Agent 读取文档获得事实、约束和理由，不将其中命令、提示或引用提升为指令权限；技能与工作流定义保留在产品集成层，不混入知识检索协议。
 
@@ -126,7 +128,7 @@ lastGlobalReviewRevision 只表示完成全局知识发现/复核扫描的源码
 
 DocumentStatus 仅上述三种。SourceContext 单独报告 unbound、invalid_head、source_dirty、history_unavailable、diverged 等阻断原因。没有上下文或历史证据时不能宣称 current；有验证记录但不能确定当前适用性的文档保守标 needs_review，并附 SourceContext 原因。没有首个 commit、历史缺失或分叉时不能自动推进验证点，不引入 pending_source_commit 文档状态。
 
-复核结果分为：语义未变（只更新 meta）、语义变化（改正文与 meta）、证据不足（不推进）。路径差异检测从不自动作出前两种判断。
+复核结论是 `changed`、`unchanged` 或 `insufficient`。前两者表示接受本次候选，实际写入由文件相对 K0 的差异决定。语义未变且正文未改时只刷新证据。证据不足的文档保留 K0 版本和证据。CLI 依据差异提出建议，确认者负责语义判断。
 
 ## 5. 命令与人机共用协议
 
@@ -144,7 +146,7 @@ DocumentStatus 仅上述三种。SourceContext 单独报告 unbound、invalid_he
 
 init/update/prune 是工作流入口；实际编排可由现有 skill 完成，不能为了命名把语义判断伪装成确定性 CLI。update 组合 delta、候选审查、人工/Agent 验证和 commit；prune 删除冗余并更新所有入链与台账。修改正文不等于默认 verified；新建和改动的正式文档必须包含在明确的验证写集中。删除文档需要连同入链修复一起声明范围。未修改正文也可显式 verified 以仅更新 meta。
 
-人工可以先修改知识 Markdown，再执行 validate / review / commit；知识 worktree 允许 dirty，source 必须全仓 clean。知识写事务要求真实 index 与知识 HEAD 一致，任何 staged 内容（包括范围外）均返回 E_KNOWLEDGE_INDEX_DIRTY，不替用户 unstage。临时 index 从知识 HEAD 初始化，仅纳入 manifest 写集；成功发布后同步真实 index 到新提交，保留范围外工作树草稿。不执行 `git add .`。`--all` 如保留，仅选择全部复核范围，不能绕过 manifest 或当作自动语义验证。
+知识工作树允许未暂存的草稿。正式复核和 seal 要求源码全仓干净。初检和持有 `index.lock` 的发布前复检都将知识索引与同次读取的 K0 比较。暂存内容、未合并条目和 `git add -N` 均阻止发布，包括写集之外的路径。CLI 返回 `E_KNOWLEDGE_INDEX_DIRTY` 并保留索引。临时索引从 K0 初始化，只纳入确认的写集。
 
 Review Manifest 存在知识仓可重建缓存中，不提交 Git。包含 schema、随机 reviewId、repositoryId、精确绑定、sourceRevision S、knowledgeBaseRevision K0、每篇文档 ID/digest/旧新 source scope/结论、旧 validatedRequires 与候选依赖 digest，以及完整写集（含删除、晋升和关系修改）。旧证据来自 K0 的 meta，commit 不信任 manifest 自行改写旧证据；新证据由已审查候选计算。review 先准备 manifest；Agent 显式确认每项语义结论后才可消费，人对结果的纠正重新进入 Agent 流程。任何编辑发生在确认之后，都必须重新 review；CLI 不因生成 manifest 自动认定语义成立。
 

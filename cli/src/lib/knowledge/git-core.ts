@@ -83,8 +83,8 @@ function spawnGitProcess(cwd: string, args: string[], envOverride?: Record<strin
     });
     let stdout = "";
     let stderr = "";
-    child.stdout!.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString("utf8");
+    child.stdout!.setEncoding("utf8").on("data", (chunk: string) => {
+      stdout += chunk;
     });
     child.stderr!.on("data", (chunk: Buffer) => {
       stderr += chunk.toString("utf8");
@@ -173,7 +173,8 @@ export async function readCleanSnapshot(layout: GitRepoLayout, options: ReadClea
   try {
     output = await runGit(layout, [
       "status",
-      "--porcelain",
+      "--porcelain=v1",
+      "-z",
       "--no-renames",
       "--untracked-files=normal",
       "--ignore-submodules=dirty"
@@ -188,7 +189,7 @@ export async function readCleanSnapshot(layout: GitRepoLayout, options: ReadClea
   const unstagedPaths: string[] = [];
   const untrackedPaths: string[] = [];
   const conflictedPaths: string[] = [];
-  for (const line of output.split(/\r?\n/)) {
+  for (const line of output.split("\0")) {
     if (line.length < 4) {
       continue;
     }
@@ -262,20 +263,27 @@ async function spawnGitText(cwd: string, args: string[]): Promise<string | null>
 }
 
 export async function listTreeFiles(layout: GitRepoLayout, revision: string, subdir: string): Promise<string[]> {
-  const output = await runGit(layout, ["ls-tree", "-r", "--name-only", revision, "--", subdir]);
-  return output
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  const output = await runGit(layout, ["ls-tree", "-r", "-z", "--name-only", revision, "--", subdir]);
+  return output.split("\0").filter(Boolean);
 }
 
 /**
- * Reads a batch of blobs from one revision in a single `git cat-file --batch` process.
+ * Reads blobs from one revision using Git's line-based batch protocol.
  * Requests are `revision:path`; the returned map is keyed by the requested path.
  */
 export async function readGitBlobs(layout: GitRepoLayout, revision: string, paths: string[]): Promise<Map<string, string>> {
   const result = new Map<string, string>();
-  if (paths.length === 0) {
+  // Pass newline paths as individual argv entries so older Git can still read the entire snapshot.
+  const batch: string[] = [];
+  for (const file of paths) {
+    if (file.includes("\n")) {
+      const raw = await spawnGitText(layout.worktreeRoot, ["cat-file", "blob", `${revision}:${file}`]);
+      if (raw !== null) result.set(file, raw);
+    } else {
+      batch.push(file);
+    }
+  }
+  if (batch.length === 0) {
     return result;
   }
   const buffer = await new Promise<Buffer>((resolve, reject) => {
@@ -309,12 +317,11 @@ export async function readGitBlobs(layout: GitRepoLayout, revision: string, path
       }
       resolve(Buffer.concat(chunks));
     });
-    child.stdin!.write(`${paths.map((requestPath) => `${revision}:${requestPath}`).join("\n")}\n`);
-    child.stdin!.end();
+    child.stdin!.end(batch.map((file) => `${revision}:${file}`).join("\n") + "\n");
   });
 
   let offset = 0;
-  for (const requestPath of paths) {
+  for (const requestPath of batch) {
     const headerEnd = buffer.indexOf(0x0a, offset);
     if (headerEnd === -1) {
       break;
@@ -344,11 +351,8 @@ export async function isAncestor(layout: GitRepoLayout, ancestor: string, descen
 
 /** Read-only committed diff between two revisions, as source-root-relative paths. */
 export async function changedPathsBetween(layout: GitRepoLayout, from: string, to: string): Promise<string[]> {
-  const output = await runGit(layout, ["diff", "--name-only", "--no-renames", from, to, "--"]);
-  return output
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  const output = await runGit(layout, ["diff", "-z", "--name-only", "--no-renames", from, to, "--"]);
+  return output.split("\0").filter(Boolean);
 }
 
 export function assertDirectory(input: string, code: KnowledgeErrorCode, message: string): string {

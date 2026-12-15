@@ -99,7 +99,7 @@ function scoreDocuments(
     documentFrequency.set(token.value, count);
   }
 
-  return documents
+  const ranked = documents
     .map((document) => {
       const text = searchable.get(document.id)!;
       const wordCount = countWords(text);
@@ -143,6 +143,23 @@ function scoreDocuments(
       return supersededRank(left) - supersededRank(right) || left.result.id.localeCompare(right.result.id);
     })
     .map((entry) => entry.result);
+
+  // Keep the lexical hits and scores, but show a matching replacement before its history.
+  if (model.supersededBy.size === 0) return ranked;
+  const positions = new Map(ranked.map((hit, index) => [hit.id, index]));
+  const byRelevance = (a: string, b: string) => (positions.get(a) ?? ranked.length) - (positions.get(b) ?? ranked.length);
+  const ordered: KnowledgeSearchResult[] = [];
+  const visited = new Set<string>();
+  const visit = (id: string): void => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const successors = model.supersededBy.get(id);
+    if (successors) [...successors].sort(byRelevance).forEach(visit);
+    const index = positions.get(id);
+    if (index !== undefined) ordered.push(ranked[index]!);
+  };
+  for (const hit of ranked) visit(hit.id);
+  return ordered;
 }
 
 function searchableText(document: KnowledgeDocument): string {

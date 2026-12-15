@@ -11,7 +11,8 @@ import { initKnowledgeRepository } from "../src/lib/knowledge/init.js";
 import { contentDigest } from "../src/lib/knowledge/document.js";
 
 export function makeTempDir(prefix: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  // macOS may expose /private/var through /var. Bindings and Git roots use real paths.
+  return realPath(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
 
 export function git(dir: string, args: string[]): string {

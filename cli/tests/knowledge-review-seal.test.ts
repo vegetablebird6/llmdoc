@@ -17,7 +17,10 @@ import {
   type ReviewManifest
 } from "../src/lib/knowledge/review.js";
 import { sealKnowledgeReview, type SealTestHooks } from "../src/lib/knowledge/seal.js";
-import { resolveKnowledgeWriteContext } from "../src/lib/knowledge/write-context.js";
+import { assertReviewPreconditions, resolveKnowledgeWriteContext } from "../src/lib/knowledge/write-context.js";
+import { publishKnowledgeCommit } from "../src/lib/knowledge/transaction.js";
+import { captureCandidate } from "../src/lib/knowledge/capture.js";
+import { runStatus } from "../src/commands/status.js";
 import { runReview } from "../src/commands/review.js";
 import {
   advanceSource,
@@ -253,6 +256,50 @@ describe("review manifest and seal transaction", () => {
     git(fixture.knowledgeRoot, ["add", "docs/a.md"]);
     await expectKnowledgeError(() => seal(fixture, manifest.reviewId), "E_KNOWLEDGE_INDEX_DIRTY", 3);
     git(fixture.knowledgeRoot, ["reset", "--", "docs/a.md"]);
+  });
+
+  it("rechecks staging under the lock even when git add precedes the index observation", async () => {
+    const fixture = await makeFixture("llmdoc-early-add-", [{ id: "a.md", content: docA(), scope: ["src/a.ts"] }]);
+    const context = await resolveKnowledgeWriteContext(fixtureOptions(fixture));
+    writeFile(fixture.knowledgeRoot, "notes.txt", "keep staged");
+    await expectKnowledgeError(() => publishKnowledgeCommit({
+      context,
+      commitMessage: "must not publish",
+      buildIndex: async () => {},
+      preLockCheck: () => { git(fixture.knowledgeRoot, ["add", "notes.txt"]); },
+      verifyFresh: assertReviewPreconditions,
+      generatedFiles: []
+    }), "E_KNOWLEDGE_INDEX_DIRTY", 3);
+    expect(head(fixture.knowledgeRoot)).toBe(fixture.knowledgeHead);
+    expect(git(fixture.knowledgeRoot, ["show", ":notes.txt"])).toBe("keep staged");
+  });
+
+  it.each(["unmerged", "intent-to-add", "intent-to-readd-empty"])("preserves %s knowledge index entries outside a merge", async (state) => {
+    const fixture = await makeFixture("llmdoc-unsafe-index-", [{ id: "a.md", content: docA(), scope: ["src/a.ts"] }]);
+    const root = fixture.knowledgeRoot;
+    writeFile(root, "docs/a.md", docA("# Reviewed update\n"));
+    const manifest = await confirm(fixture, await generate(fixture));
+    const file = state === "intent-to-readd-empty" ? "docs/.gitkeep" : "notes.txt";
+    if (state === "intent-to-readd-empty") git(root, ["rm", "--cached", "--", file]);
+    else writeFile(root, file, "local draft");
+    if (state === "unmerged") {
+      const ours = git(root, ["rev-parse", "HEAD:README.md"]).trim();
+      const theirs = git(root, ["rev-parse", "HEAD:llmdoc.yaml"]).trim();
+      const result = spawnSync("git", ["update-index", "--index-info"], {
+        cwd: root, input: `100644 ${ours} 2\tnotes.txt\n100644 ${theirs} 3\tnotes.txt\n`
+      });
+      expect(result.status).toBe(0);
+    } else {
+      git(root, ["add", "-N", "--", file]);
+    }
+    const before = sourceIndexBytes(root);
+    const opts = { cwd: fixture.source, registryDir: fixture.registryDir, json: true };
+    expect(await runStatus(opts)).toMatchObject({ index: { clean: false, stagedPaths: [file] } });
+    await expectKnowledgeError(() => runReview(opts), "E_KNOWLEDGE_INDEX_DIRTY", 3);
+    await expectKnowledgeError(() => seal(fixture, manifest.reviewId), "E_KNOWLEDGE_INDEX_DIRTY", 3);
+    await expectKnowledgeError(() => captureCandidate({ ...fixtureOptions(fixture), title: "x", body: "y" }), "E_KNOWLEDGE_INDEX_DIRTY", 3);
+    expect(sourceIndexBytes(root).equals(before)).toBe(true);
+    expect(head(root)).toBe(fixture.knowledgeHead);
   });
 
   it("blocks dirty, untracked, conflicting or drifted source snapshots before publishing", async () => {

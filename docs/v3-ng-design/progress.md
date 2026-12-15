@@ -2427,3 +2427,27 @@ Linux 无本机环境时：以现有 `ubuntu-latest` CI（`npm ci` → typecheck
 - 首次误打在 HEAD 的 `v3.6.0-ng` workflow 在 publish 前失败，没有生成 npm 包或 GitHub Release。失败原因是 Ubuntu 执行了仅适用于 Windows 的大小写路径断言；该测试改用文件内已有 `itOnWindows`，产品代码不变。
 - 前两次 `v3.6.1-ng` workflow 均在 publish 前失败：`knowledge-read` fixture 的提交隐式依赖开发机全局 Git identity，Ubuntu runner 首次在 seed commit 失败 15 例；只修 seed 后又暴露同一 fixture 后续 4 次 raw commit。最终改为给临时 Knowledge repo 配置本地测试 identity，覆盖该 fixture 的所有提交；产品代码不变。禁用 system/global Git config 后 focused 18/18 通过。
 - 发布前验证：Codex surface、版本一致性、typecheck、lint、registry focused 8/8、默认 quick 12 files / 99 tests + seal smoke 1/1、`npm pack --dry-run` 均通过；tarball identity 为 `@vegetablebird6/llmdoc@3.6.1-ng`。
+
+## 2026-12-15 · 上游 3.9.0 对照与检索回归
+
+以 `v3-ng@29def87` 和上游 `main@968a09a` 为基线。保留双仓、单次 ref CAS、三态和只读检索。借用上游的 Git 路径解析与检索验收方法，不在用户仓库新增配置、索引或查询日志。
+
+验收使用临时双 Git 和本地 npm 缓存，覆盖以下行为。
+
+- 目录、glob 和特殊文件名在 `context`、源码快照检查与变更复核中一致。子路径命中，相似前缀不命中，越界输入报错。
+- 新旧决策都命中时，替代者在分页前优先。旧术语仍可找到历史和替代关系，证据状态不随排序改变。
+- Hook 复用对应版本的缓存，缺包仍可下载，失败时宿主可继续。正式知识发布与宿主输出协议保持不变。
+- 旧代码须能复现漏报和排序错误，修复后跑定向回归、完整协议套件和宿主检查。若需放宽验证门槛或更改提交协议，停止并重新评估。
+- 独立审查补充了已提交空文件重新 `git add -N` 的反例。发布前持锁重读索引，比较 intent-to-add 可见与不可见两种视图。该反例、普通 intent-to-add、未合并条目和并发暂存均须拒绝发布，保留暂存与 HEAD。
+
+取舍与证据
+
+- 对照 [上游 3.9.0](https://github.com/TokenRollAI/llmdoc/commit/968a09a2c4bf368cf32f322dada4f6e957b04cd9)。采用 NUL 分隔的 Git 路径清单与检索回归。多来源需要另定身份和有效性规则，预加载、查询遥测、自动整理和新增宿主缺少当前需求，保留现有只读检索、显式复核和单次发布协议。
+- 参考 [adr-tools](https://github.com/npryce/adr-tools#usage) 的决策替代关系和 [llm-wiki-cli](https://github.com/JanYork/llm-wiki-cli/tree/main/benchmarks) 的预期命中文档，用临时双仓验证首条结果、翻页、历史术语和不应命中的路径。
+- 本机近期 9 次 Hook 启动都重新验证了 npm 包元数据。热缓存下各测 3 次，原命令 3 次发起元数据 GET，固定插件版本并使用 `--prefer-offline` 后为 0 次。冷缓存和 npm 审计仍可能联网。
+
+本地验收（macOS，基于 `29def87` 的工作区）
+
+- `npm run test:integration` 通过 27 个文件、273 项，4 项 Windows 专用测试未运行。临时仓库隔离全局 Git 配置，用真实路径消除 macOS 临时目录别名对绑定测试的影响。
+- 类型检查、lint、Codex 集成检查、提示预算及三种 Hook 的正常和失败路径通过。两个已有绑定只读复测共 74 篇文档，源码版本、知识版本和状态计数与改动前一致。
+- 独立复核通过。覆盖索引拒写、旧版 Git 不支持 `cat-file -Z` 的模拟环境、路径边界、分页和多后继排序。未在 Windows 实机验证。

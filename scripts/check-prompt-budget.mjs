@@ -63,9 +63,9 @@ for (const hookCase of hookCases) {
 // and a same-name local/file dependency can otherwise shadow the scoped CLI.
 const hookConfig = JSON.parse(fs.readFileSync(path.join(root, "hooks/hooks.json"), "utf8"));
 const launcherCases = [
-  { event: "SessionStart", stdin: JSON.stringify({ source: "startup" }), json: false },
-  { event: "Stop", stdin: "{}", json: true },
-  { event: "PreCompact", stdin: "{}", json: true }
+  { event: "SessionStart", mode: "session-start", stdin: JSON.stringify({ source: "startup" }), json: false },
+  { event: "Stop", mode: "stop", stdin: "{}", json: true },
+  { event: "PreCompact", mode: "compact", stdin: "{}", json: true }
 ];
 
 // The installed plugin locates the launcher through the plugin root, not the
@@ -127,8 +127,10 @@ try {
   const failurePath = [failureDir, process.env.PATH ?? ""].join(path.delimiter);
   failureEnv.PATH = failurePath;
   failureEnv.Path = failurePath;
+  const { version } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 
   for (const launcherCase of launcherCases) {
+    failureEnv.LLMDOC_TEST_ARGS = path.join(failureDir, `${launcherCase.event}.txt`);
     const configured = hookCommand(launcherCase.event);
     if (configured.length !== 1 || typeof configured[0] !== "string") {
       failures.push(`hook launcher failure ${launcherCase.event}: expected exactly one command`);
@@ -151,6 +153,13 @@ try {
         `hook launcher failure ${launcherCase.event}: exited ${result.status} instead of fail-open: ${(result.stderr ?? "").trim()}`
       );
       continue;
+    }
+    const args = fs.existsSync(failureEnv.LLMDOC_TEST_ARGS)
+      ? fs.readFileSync(failureEnv.LLMDOC_TEST_ARGS, "utf8").trim().split(/\s+/)
+      : [];
+    const runtime = `--package=@vegetablebird6/llmdoc-hook-runtime@npm:@vegetablebird6/llmdoc@${version}`;
+    if (!args.includes("--prefer-offline") || !args.includes(runtime) || args.at(-1) !== launcherCase.mode) {
+      failures.push(`hook launcher ${launcherCase.event}: expected ${launcherCase.mode} using cached plugin version ${version}`);
     }
     const output = result.stdout.trim();
     if (launcherCase.json) {
@@ -175,10 +184,10 @@ try {
 
 function writeFailingNpxShim(dir) {
   if (process.platform === "win32") {
-    fs.writeFileSync(path.join(dir, "npx.cmd"), "@exit /b 7\r\n");
+    fs.writeFileSync(path.join(dir, "npx.cmd"), '@echo %* > "%LLMDOC_TEST_ARGS%"\r\n@exit /b 7\r\n');
   } else {
     const shim = path.join(dir, "npx");
-    fs.writeFileSync(shim, "#!/bin/sh\nexit 7\n");
+    fs.writeFileSync(shim, '#!/bin/sh\necho "$@" > "$LLMDOC_TEST_ARGS"\nexit 7\n');
     fs.chmodSync(shim, 0o755);
   }
 }
