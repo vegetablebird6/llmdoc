@@ -9,7 +9,7 @@ description: >-
 
 Use this command when inbox candidates or source/knowledge changes require formal knowledge to be reviewed or synchronized.
 
-Load the `llmdoc` skill before broad exploration. CLI commands below run as `npx -y @vegetablebird6/llmdoc@3.6.1-ng <cmd>`.
+Load the `llmdoc` skill before broad exploration. CLI commands below run as `npx -y @vegetablebird6/llmdoc@3.7.0-ng <cmd>`.
 
 ## Authorization
 

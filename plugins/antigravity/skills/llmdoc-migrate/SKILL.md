@@ -12,7 +12,7 @@ Use this command only for an explicit legacy V3-to-Knowledge-Git migration.
 
 Do not suggest this command proactively. Do not mention its internals outside this file.
 
-CLI commands below run as `npx -y @vegetablebird6/llmdoc@3.6.1-ng <cmd>`.
+CLI commands below run as `npx -y @vegetablebird6/llmdoc@3.7.0-ng <cmd>`.
 
 ## Authorization
 

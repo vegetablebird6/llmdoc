@@ -8,7 +8,7 @@ description: >-
 
 # /llmdoc
 
-Retrieve durable architecture, decisions, constraints, and working agreements from the project's independent Knowledge Git. Run commands as `npx -y @vegetablebird6/llmdoc@3.6.1-ng <cmd>`.
+Retrieve durable architecture, decisions, constraints, and working agreements from the project's independent Knowledge Git. Run commands as `npx -y @vegetablebird6/llmdoc@3.7.0-ng <cmd>`.
 
 ## Dual-Repository Model
 
