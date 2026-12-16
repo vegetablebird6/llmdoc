@@ -78,8 +78,13 @@ export function normalizeDocumentId(input: string): string {
 }
 
 export function normalizeSourceFile(input: string): string {
-  const normalized = input.replaceAll("\\", "/").replace(/^\.\//, "");
-  if (normalized.startsWith("../") || normalized.startsWith("/") || /^[A-Za-z]:\//.test(normalized)) {
+  const file = process.platform === "win32" ? input.replaceAll("\\", "/") : input;
+  const normalized = file.replace(/^\.\//, "");
+  if (
+    /^(?:[A-Za-z]:[\\/]|\\\\)/.test(normalized) ||
+    normalized.includes("\0") ||
+    normalized.split("/").some((part) => part === "" || part === "." || part === "..")
+  ) {
     throw new KnowledgeError("E_INVALID_SOURCE_FILE", `Files must be normalized repository-relative paths: ${input}`, {
       paths: [input]
     });

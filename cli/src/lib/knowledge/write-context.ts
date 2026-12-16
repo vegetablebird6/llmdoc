@@ -4,10 +4,8 @@ import { KnowledgeError } from "./errors.js";
 import { resolveWriteBinding, type PreciseBinding } from "./binding.js";
 import {
   listTreeFiles,
-  readCleanSnapshot,
   readHeadState,
   runGit,
-  type CleanSnapshot,
   type GitRepoLayout,
   type HeadState
 } from "./git-core.js";
@@ -29,7 +27,7 @@ export interface KnowledgeWriteContext {
   knowledgeHead: string | null;
   knowledgeBranch: string | null;
   knowledgeOperation: KnowledgeOperation | null;
-  knowledgeClean: CleanSnapshot;
+  knowledgeIndex: { clean: boolean; stagedPaths: string[] };
   k0: KnowledgeSnapshot;
   worktree: KnowledgeSnapshot;
   k0Model: KnowledgeModel;
@@ -65,7 +63,16 @@ interface KnowledgeViews {
 export async function resolveKnowledgeWriteContext(
   options: ResolveKnowledgeWriteContextOptions
 ): Promise<KnowledgeWriteContext> {
-  const binding: PreciseBinding = await resolveWriteBinding(options);
+  return observeWriteContext(await resolveWriteBinding(options));
+}
+
+/** Recheck the real index under index.lock, including changes made before the lock observation. */
+export async function reloadKnowledgeWriteContext(context: KnowledgeWriteContext): Promise<KnowledgeWriteContext> {
+  const source = await resolveSourceContext(context.source.worktreeRoot);
+  return observeWriteContext({ source, knowledge: context.knowledge, entry: context.entry });
+}
+
+async function observeWriteContext(binding: PreciseBinding): Promise<KnowledgeWriteContext> {
   const knowledgeGit: GitRepoLayout = {
     worktreeRoot: binding.knowledge.worktreeRoot,
     gitDir: binding.knowledge.gitDir,
@@ -73,8 +80,8 @@ export async function resolveKnowledgeWriteContext(
   };
   const knowledgeHeadState = await readHeadState(knowledgeGit);
   const knowledgeOperation = await detectKnowledgeOperation(knowledgeGit);
-  const knowledgeClean = await readCleanSnapshot(knowledgeGit, { allowUnavailable: !knowledgeHeadState.pointsToCommit });
   const views = await assembleKnowledgeViews(binding.knowledge, knowledgeGit, binding.source);
+  const stagedPaths = await knowledgeIndexChanges(knowledgeGit, views.k0.knowledgeRevision);
   return {
     source: binding.source,
     knowledge: binding.knowledge,
@@ -84,32 +91,31 @@ export async function resolveKnowledgeWriteContext(
     knowledgeHead: views.k0.knowledgeRevision,
     knowledgeBranch: knowledgeHeadState.branch,
     knowledgeOperation,
-    knowledgeClean,
+    knowledgeIndex: { clean: stagedPaths.length === 0, stagedPaths },
     ...views,
     issues: [...views.k0.issues, ...views.k0Model.issues, ...views.validity.issues]
   };
 }
 
-/**
- * Re-reads the source revision, K0 and the knowledge worktree without touching the
- * knowledge index or its staging state. Used for the final pre-CAS verification while
- * the index lock is held, so concurrent content drift cannot be published unnoticed.
- */
-export async function reloadKnowledgeWriteContext(context: KnowledgeWriteContext): Promise<KnowledgeWriteContext> {
-  const source = await resolveSourceContext(context.source.worktreeRoot);
-  const knowledgeHeadState = await readHeadState(context.knowledgeGit);
-  const knowledgeOperation = await detectKnowledgeOperation(context.knowledgeGit);
-  const views = await assembleKnowledgeViews(context.knowledge, context.knowledgeGit, source);
-  return {
-    ...context,
-    source,
-    knowledgeHeadState,
-    knowledgeHead: views.k0.knowledgeRevision,
-    knowledgeBranch: knowledgeHeadState.branch,
-    knowledgeOperation,
-    ...views,
-    issues: [...views.k0.issues, ...views.k0Model.issues, ...views.validity.issues]
-  };
+async function knowledgeIndexChanges(git: GitRepoLayout, base: string | null): Promise<string[]> {
+  // An intent-to-add entry looks either absent or like an empty blob. Either one alone can match K0.
+  const paths = new Set<string>();
+  for (const mode of ["--ita-visible-in-index", "--ita-invisible-in-index"]) {
+    const diff = await runGit(git, [
+      "diff", "--cached", "--name-only", "-z", "--no-renames", mode, "--ignore-submodules=none", ...(base ? [base] : []), "--"
+    ]);
+    for (const file of diff.split("\0")) if (file) paths.add(file);
+  }
+  return [...paths].sort();
+}
+
+export function assertKnowledgeIndexClean(context: KnowledgeWriteContext): void {
+  if (context.knowledgeIndex.clean) return;
+  throw new KnowledgeError("E_KNOWLEDGE_INDEX_DIRTY", "The knowledge index has staged or unresolved changes", {
+    exitCode: 3,
+    paths: context.knowledgeIndex.stagedPaths,
+    remediation: "Resolve conflicts and commit or unstage knowledge changes before retrying."
+  });
 }
 
 async function assembleKnowledgeViews(
@@ -203,7 +209,7 @@ export async function assertWorktreeStructureValid(context: KnowledgeWriteContex
 
 /** Throws the frozen-protocol state blockers shared by review and seal. */
 export async function assertReviewPreconditions(context: KnowledgeWriteContext): Promise<void> {
-  const { source, knowledgeHeadState, knowledgeHead, knowledgeOperation, knowledgeClean } = context;
+  const { source, knowledgeHeadState, knowledgeHead, knowledgeOperation } = context;
   if (source.blockers.some((blocker) => blocker.code === "invalid_head")) {
     throw new KnowledgeError("E_SOURCE_INVALID_HEAD", "Formal review requires a valid committed source HEAD snapshot", {
       exitCode: 3,
@@ -232,13 +238,7 @@ export async function assertReviewPreconditions(context: KnowledgeWriteContext):
       remediation: "Finish or abort the in-progress operation before reviewing."
     });
   }
-  if (!knowledgeClean.available || knowledgeClean.stagedPaths.length > 0) {
-    throw new KnowledgeError("E_KNOWLEDGE_INDEX_DIRTY", "The knowledge index has staged content; llmdoc never unstages it", {
-      exitCode: 3,
-      paths: [...knowledgeClean.stagedPaths],
-      remediation: "Commit, unstage or discard the staged knowledge changes; llmdoc does not modify the index on your behalf."
-    });
-  }
+  assertKnowledgeIndexClean(context);
   await assertWorktreeStructureValid(context);
 }
 

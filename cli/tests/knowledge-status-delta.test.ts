@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { runStatus, type StatusPayload } from "../src/commands/status.js";
 import { runDelta, type DeltaPayload } from "../src/commands/delta.js";
+import { runContext } from "../src/commands/context.js";
 import { advanceSource, commitFile, createKnowledgeFixture, knowledgeDoc, writeFile, type KnowledgeFixture } from "./knowledge-helpers.js";
 
 const createdDirs: string[] = [];
@@ -34,6 +35,67 @@ function options(fixture: KnowledgeFixture) {
 }
 
 describe("status and delta diagnostics", () => {
+  it("uses the same directory boundary for file routing and committed changes", async () => {
+    const paths = ["src/api"];
+    const fixture = await createKnowledgeFixture(
+      "llmdoc-directory-",
+      { "src/api/v1/get.ts": "1", "src/api2/get.ts": "1" },
+      [{ id: "api.md", content: knowledgeDoc("guide", "API", { paths }), scope: paths }]
+    );
+    createdDirs.push(fixture.base);
+    const opts = { ...options(fixture), json: true };
+    advanceSource(fixture.source, { "src/api2/get.ts": "2" }, "unrelated sibling");
+    expect(await runStatus(opts)).toMatchObject({ documents: { current: 1 } });
+    expect(await runContext(["src/api/v1/get.ts", "src/api2/get.ts", "src/api/new.ts"], opts)).toMatchObject({
+      impacted: [{ id: "api.md", matchedPaths: paths }],
+      matchedDocumentCount: 1,
+      unmappedFiles: ["src/api2/get.ts"]
+    });
+    advanceSource(fixture.source, { "src/api/v1/get.ts": "2" }, "related child");
+    expect(await runStatus(opts)).toMatchObject({ reviewObligations: [{ id: "api.md", status: "needs_review" }] });
+    expect(await runDelta(opts)).toMatchObject({ impacted: [{ id: "api.md", contentChanged: false }] });
+  });
+
+  it("uses glob escaping for a literal directory with brackets", async () => {
+    const file = "src/app/[slug]/page.tsx";
+    const sibling = "src/app/s/page.tsx";
+    const paths = ["src/app/[[]slug]/**"];
+    const fixture = await createKnowledgeFixture(
+      "llmdoc-bracket-",
+      { [file]: "1", [sibling]: "1" },
+      [{ id: "routes.md", content: knowledgeDoc("guide", "Routes", { paths }), scope: paths }]
+    );
+    createdDirs.push(fixture.base);
+    const opts = { ...options(fixture), json: true };
+    expect(await runStatus(opts)).toMatchObject({ documents: { current: 1 } });
+    expect(await runContext([file, sibling], opts)).toMatchObject({ unmappedFiles: [sibling] });
+    advanceSource(fixture.source, { [file]: "2" }, "route changed");
+    expect(await runDelta(opts)).toMatchObject({ impacted: [{ id: "routes.md" }] });
+  });
+
+  it.skipIf(process.platform === "win32")("preserves quoted Git paths in the tree, dirty state and committed diff", async () => {
+    const file = "src/api/中文\\name\tline\nbreak.ts";
+    const fixture = await createKnowledgeFixture(
+      "llmdoc-quoted-",
+      { [file]: "1", "src/api/plain.ts": "1" },
+      [
+        { id: "api.md", content: knowledgeDoc("guide", "API", { paths: ["src/api/**"] }), scope: ["src/api/**"] },
+        { id: "leaf.md", content: knowledgeDoc("guide", "Leaf", { paths: ["src/api/中文*"] }), scope: ["src/api/中文*"] }
+      ]
+    );
+    createdDirs.push(fixture.base);
+    const opts = { ...options(fixture), json: true };
+    expect(await runContext([file], opts)).toMatchObject({ matchedDocumentCount: 2, unmappedFiles: [] });
+    writeFile(fixture.source, file, "2");
+    const dirty = (await runStatus(opts)) as StatusPayload;
+    expect(dirty.documents.current).toBe(2);
+    expect(dirty.sourceBlockers).toMatchObject([{ code: "source_dirty", paths: [file] }]);
+    advanceSource(fixture.source, { [file]: "2" }, "only quoted path changed");
+    const delta = (await runDelta(opts)) as DeltaPayload;
+    expect(delta.impacted.map((doc) => doc.id)).toEqual(["api.md", "leaf.md"]);
+    for (const doc of delta.impacted) expect(doc.reasons).toContain(`Related committed source changed since validation: ${file}`);
+  });
+
   it("reports the fixed revisions, three-state counts and no obligations for current knowledge", async () => {
     const fixture = await makeFixture("llmdoc-status-clean-");
     const status = (await runStatus({ ...options(fixture), json: true })) as StatusPayload;

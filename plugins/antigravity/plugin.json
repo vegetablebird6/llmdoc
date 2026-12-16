@@ -1,0 +1,25 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "llmdoc",
+  "displayName": "llmdoc",
+  "version": "3.6.1-ng",
+  "description": "Retrieve and review engineering decisions in an independent Knowledge Git bound to your source worktree.",
+  "author": {
+    "name": "DJJ & Danniel",
+    "url": "https://github.com/vegetablebird6/llmdoc"
+  },
+  "homepage": "https://github.com/vegetablebird6/llmdoc",
+  "repository": "https://github.com/vegetablebird6/llmdoc",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Use llmdoc to find the decisions behind my changes.",
+    "Check which documents need review against the current source commit.",
+    "Explain the constraints on this change using the bound knowledge repository."
+  ],
+  "keywords": [
+    "llmdoc",
+    "engineering",
+    "knowledge",
+    "documentation"
+  ]
+}

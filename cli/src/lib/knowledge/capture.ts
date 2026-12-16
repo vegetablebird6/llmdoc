@@ -15,7 +15,7 @@ import {
 } from "./inbox.js";
 import { withKnowledgeLock } from "./lock.js";
 import { resolveWriteBinding } from "./binding.js";
-import { resolveKnowledgeWriteContext, type KnowledgeWriteContext } from "./write-context.js";
+import { assertKnowledgeIndexClean, resolveKnowledgeWriteContext, type KnowledgeWriteContext } from "./write-context.js";
 import { publishKnowledgeCommit, type GeneratedFilePlan, type TransactionHooks } from "./transaction.js";
 
 export interface CaptureOptions {
@@ -179,7 +179,7 @@ async function allocateCandidateId(context: KnowledgeWriteContext, title: string
  * knowledge branch, no in-progress Git operation and no staged content anywhere.
  */
 export async function assertCapturePreconditions(context: KnowledgeWriteContext): Promise<void> {
-  const { knowledgeHead, knowledgeHeadState, knowledgeOperation, knowledgeClean } = context;
+  const { knowledgeHead, knowledgeHeadState, knowledgeOperation } = context;
   if (knowledgeHead === null || knowledgeHeadState.unborn || knowledgeHeadState.detached) {
     throw new KnowledgeError("E_KNOWLEDGE_NOT_ON_BRANCH", "Capture requires the knowledge repository to have an initial commit on a branch", {
       exitCode: 3,
@@ -193,13 +193,7 @@ export async function assertCapturePreconditions(context: KnowledgeWriteContext)
       paths: [context.knowledge.worktreeRoot]
     });
   }
-  if (!knowledgeClean.available || knowledgeClean.stagedPaths.length > 0) {
-    throw new KnowledgeError("E_KNOWLEDGE_INDEX_DIRTY", "The knowledge index has staged content; capture never unstages or overwrites it", {
-      exitCode: 3,
-      paths: [...knowledgeClean.stagedPaths],
-      remediation: "Commit, unstage or discard the staged knowledge changes; llmdoc does not modify the index on your behalf."
-    });
-  }
+  assertKnowledgeIndexClean(context);
 }
 
 export type { InboxCandidate };

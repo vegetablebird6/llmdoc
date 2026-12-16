@@ -10,7 +10,7 @@ argument-hint: '[summary] [--promote <candidate> --to <docId>] [--reject <candid
 
 Use this command when inbox candidates or source/knowledge changes require formal knowledge to be reviewed or synchronized.
 
-Load the `llmdoc` skill before broad exploration. CLI commands below run as `npx -y @vegetablebird6/llmdoc <cmd>`.
+Load the `llmdoc` skill before broad exploration. CLI commands below run as `npx -y @vegetablebird6/llmdoc@ng <cmd>`.
 
 ## Authorization
 
@@ -53,10 +53,10 @@ This command does not authorize source-code edits, and it never marks anything `
    - `update` applies promote/reject decisions to the worktree and forms an unconfirmed Review Manifest. It never seals.
 
 5. Confirm and seal.
-   - Run `review` to generate a Review Manifest bound to the fixed source revision and document digests.
-   - Review each document's semantic conclusion, then run `review --confirm <reviewId>` (use `--set id=changed|unchanged|insufficient` to override a conclusion; add `--global` for a global scan).
+   - Generate the manifest with `review`. Use `review --global` at generation only for a completed global scan.
+   - Check every proposal before `review --confirm <reviewId>`. Override with `--set id=changed|unchanged|insufficient`. A verified irrelevant change is `unchanged`. Use `insufficient` to leave the document and its evidence at the prior revision when unsure.
    - Seal with `commit --review <reviewId>`; it writes documents and `.llmdoc/meta.json` in a single knowledge commit and refreshes the four validation-evidence fields.
-   - Any edit after confirmation invalidates the manifest; re-run `review`.
+   - Repeat `review` if reviewed inputs change after confirmation. If `cleanupRequired` is true, reconcile the paths in `sync` without republishing.
 
 6. Fold durable lessons into stable docs directly.
    - Put reusable cautions, invariants, and workflow fixes into the relevant architecture, decision, guide, or reference document.

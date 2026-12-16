@@ -9,7 +9,7 @@ description: >-
 
 Use this command only when the source repository has no bound Knowledge Git yet.
 
-Load the `llmdoc` skill before broad exploration. CLI commands below run as `npx -y @vegetablebird6/llmdoc <cmd>`.
+Load the `llmdoc` skill before broad exploration. CLI commands below run as `npx -y @vegetablebird6/llmdoc@ng <cmd>`.
 
 ## Authorization
 
@@ -19,7 +19,7 @@ An explicit `/llmdoc:init` invocation authorizes this run to:
 - write `llmdoc.yaml`, `README.md`, `docs/**/*.md`, `inbox/`, and `.llmdoc/meta.json` inside that knowledge repository
 - write temporary investigation reports under `.llmdoc-tmp/investigations/`
 
-The source repository stays read-only. Stop instead of improvising when a binding already exists (use `/llmdoc:update`) or when a legacy V3 layout is present (use `/llmdoc:migrate`).
+The source repository stays read-only. Stop instead of improvising when a binding already exists (use `/llmdoc:update`) or when a legacy V3 layout is present (migration requires an explicit request).
 
 ## Preconditions
 
@@ -41,24 +41,22 @@ The source repository stays read-only. Stop instead of improvising when a bindin
 3. Build the first knowledge surface with `recorder`.
    - Define topic boundaries before drafting leaf docs. A topic is the first path segment under `docs/`; deeper directories are allowed.
    - Prefer the smallest sufficient set of high-value owner docs over broad shallow inventory.
-   - Every formal document needs `description`, `kind` (architecture | decision | guide | reference), and non-empty `source.paths` (repo-relative globs, no absolute paths, no `..`).
+   - Every formal document needs `description`, `kind` (architecture | decision | guide | reference), and non-empty `source.paths` (repository-relative files, directories, or globs without `..`).
    - Keep temporary notes out of the Knowledge Git.
 
-4. Capture candidates and promote before sealing.
-   - Candidates are saved with `capture` into `inbox/` as unverified; formal retrieval never returns them.
-   - Promote reviewed candidates with `update --promote ...` (or reject with `update --reject`), then confirm the Review Manifest with `review --confirm <reviewId>`.
+4. Validate and review the drafts.
+   - Run `validate` and fix structural errors. Keep formal drafts unstaged. Use `capture` only to defer unverified findings.
+   - With a valid, clean source HEAD and a clean knowledge index, run `review`. Check every proposed conclusion before `review --confirm <reviewId>`.
 
-5. Validate before reporting success.
-   - Run `validate` and fix all front matter, relation, source-scope, and schema failures.
-   - Treat `validate` as structural only. Run the Context Floor acceptance from the topology reference: natural-query searches, per-boundary `context --files` probes, and broad-glob precision probes.
-   - Confirm the source is a valid HEAD with a clean worktree/index before `review` and `commit`.
-   - Seal with `commit --review <reviewId>`; it writes the documents and `.llmdoc/meta.json` in one knowledge commit.
+5. Publish and check retrieval.
+   - Seal with `commit --review <reviewId>`. If `cleanupRequired` is true, inspect `sync` and reconcile the published result without repeating the commit.
+   - Test committed knowledge with the Context Floor checks in the topology reference, including natural queries, per-boundary `context --files` probes, and broad-glob precision probes.
    - For host startup guidance, read [Startup Configuration](../llmdoc/references/startup-config.md); do not add optional startup guidance during bootstrap unless the user asks.
 
 ## State Invariants
 
 - `init` seeds the binding and the initial knowledge commit only after the target validates.
-- New documents start `unverified` (null revision/digest, empty paths/requires) until sealed through review.
+- Formal retrieval sees only committed documents. Drafts remain outside retrieval until publication.
 - A failed init never leaves a half-created target bound; delete only the target it created.
 
 ## Result Contract
@@ -66,8 +64,8 @@ The source repository stays read-only. Stop instead of improvising when a bindin
 - `success`: Knowledge Git created, bound, populated, and validated.
 - `no_change`: the declared scope was fully checked and no write was needed.
 - `dry_run`: investigation or planning completed without writing the Knowledge Git; do not advance state.
-- `incomplete`: init was refused (binding exists, migration required) or evidence was insufficient; roll back writes and do not advance state.
-- `failed`: bootstrap failed and writes were rolled back.
+- `incomplete`: init was refused or evidence was insufficient. Report any completed steps and outstanding checks.
+- `failed`: bootstrap failed. Report the actual binding and publication state. Never reset a published commit.
 
 Always report:
 

@@ -31,7 +31,7 @@ This project uses llmdoc as a dual-repository engineering knowledge base.
 ## CLI boundary
 
 - Treat `@vegetablebird6/llmdoc` as external tooling. Run it as
-  `npx -y @vegetablebird6/llmdoc <command>`; never add it to this project's
+  `npx -y @vegetablebird6/llmdoc@ng <command>`; never add it to this project's
   `package.json` or lockfile, and never call the unrelated bare package
   `npx llmdoc`. When reproducibility matters, pin the package spec:
   `npx -y @vegetablebird6/llmdoc@<version> <command>`.
@@ -58,8 +58,10 @@ This project uses llmdoc as a dual-repository engineering knowledge base.
   - bodies of documents already identified → `show <path...>`
 - These entry points are alternatives, not a fixed sequence. Stop when the task
   has enough context.
-- `context --files` evaluates inputs independently and reports `unmappedFiles`;
-  do not infer that all inputs are mapped merely because `impacted` is non-empty.
+- `context --files` evaluates normalized, repository-relative inputs independently.
+  Check `unmappedFiles` even when `impacted` is non-empty.
+- Search ranks matching successors ahead of the decisions they replace. Follow
+  `supersededBy` on historical hits and check the successor's own evidence.
 - Broad native discovery means recursive or cross-directory exploration outside
   the working set identified by llmdoc. After llmdoc narrows that set, use
   native tools for exact source text, line numbers, test behavior, counts, Git
@@ -70,12 +72,13 @@ This project uses llmdoc as a dual-repository engineering knowledge base.
 ## Knowledge boundary
 
 - Formal knowledge lives in the independent Knowledge Git under `docs/**/*.md`.
-  Temporary investigations, caches, and reflection candidates live in local
-  `.llmdoc-tmp/`; validate a scratch report before reusing it. Never hand-edit
+  Keep `.llmdoc-tmp/` in a per-worktree user cache outside both repositories.
+  Give subagents its absolute path. Fall back to chat when unavailable. Never hand-edit
   `.llmdoc/meta.json`.
 - Every formal document declares `description`, `kind`
   (`architecture` | `decision` | `guide` | `reference`), and non-empty
-  `source.paths` of repository-relative globs. Optional `relations.requires`,
+  `source.paths` of repository-relative files, directories (including descendants),
+  or globs. Optional `relations.requires`,
   `relations.related`, and `relations.supersedes` link documents.
 - Keep decisions and rationale, boundaries, invariants, cross-module contracts,
   non-obvious failure semantics, and risky repeatable workflows. Leave facts
@@ -93,23 +96,23 @@ This project uses llmdoc as a dual-repository engineering knowledge base.
 
 ## Write protocol
 
-- Formal knowledge writes go only through the CLI review/commit protocol:
-  `capture` writes an unverified inbox candidate; `update --promote` / `--reject`
-  applies decisions to the knowledge worktree and forms an unconfirmed Review
-  Manifest; `review` generates the manifest; `review --confirm <reviewId>`
-  records the semantic conclusion; `commit --review <reviewId>` seals it into a
-  single knowledge commit.
+- Generate a manifest with `review`. Use `review --global` only for a completed
+  global scan. Confirm semantic conclusions with `review --confirm <reviewId>`
+  and publish one knowledge commit with `commit --review <reviewId>`.
+- To defer a finding, use `capture` for an unverified inbox candidate.
+  `update --promote` or `--reject` prepares a manifest for the same confirmation
+  and publication steps.
 - Formal review and seal require a valid source HEAD and an entirely clean source
   worktree/index. Uncommitted source may still be read or captured.
-- The knowledge worktree may be dirty, but the knowledge index must have no
-  staged content. Any edit after confirmation invalidates the manifest, so re-run
-  `review`.
+- Keep drafts unstaged. Staged, unmerged, and intent-to-add entries block
+  publication. Repeat `review` if reviewed inputs change after confirmation.
+  If `cleanupRequired` is true, the commit is already published. Inspect `sync`
+  and reconcile local state before further writes.
 - `commit --review` is the only way to write the four validation-evidence fields
   (`validatedSourceRevision`, `validatedContentDigest`, `validatedSourcePaths`,
   `validatedRequires`); there is no bare verified flag.
-- `prune --report` reports conservative convergence candidates and
-  `prune --remove` prepares eligible removals; both publish through the same
-  `review --confirm` and `commit --review` path.
+- `prune --report` only lists candidates. `prune --remove` prepares eligible
+  removals for the same confirmation and publication steps.
 
 ## Workflow boundary
 
@@ -154,5 +157,5 @@ This project uses llmdoc as a dual-repository engineering knowledge base.
 ```
 
 The recipe intentionally delegates exact command flags and schemas to the
-installed CLI. Use `npx -y @vegetablebird6/llmdoc --help` for the current runtime
+installed CLI. Use `npx -y @vegetablebird6/llmdoc@ng --help` for the current runtime
 reference.

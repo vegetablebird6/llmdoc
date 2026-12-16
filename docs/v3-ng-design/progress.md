@@ -2428,9 +2428,35 @@ Linux 无本机环境时：以现有 `ubuntu-latest` CI（`npm ci` → typecheck
 - 前两次 `v3.6.1-ng` workflow 均在 publish 前失败：`knowledge-read` fixture 的提交隐式依赖开发机全局 Git identity，Ubuntu runner 首次在 seed commit 失败 15 例；只修 seed 后又暴露同一 fixture 后续 4 次 raw commit。最终改为给临时 Knowledge repo 配置本地测试 identity，覆盖该 fixture 的所有提交；产品代码不变。禁用 system/global Git config 后 focused 18/18 通过。
 - 发布前验证：Codex surface、版本一致性、typecheck、lint、registry focused 8/8、默认 quick 12 files / 99 tests + seal smoke 1/1、`npm pack --dry-run` 均通过；tarball identity 为 `@vegetablebird6/llmdoc@3.6.1-ng`。
 
-## Roadmap 精简 — 2026-09-23
+## 2026-12-15 · 上游 3.9.0 对照与检索回归
 
-- 对照当前 `v3-ng` 分支、M1–M5 完成记录、现有 CLI 与 release gate，将已完成的实施表、验收清单和用户需求映射从 roadmap 移除；历史证据保留在本文件。
-- 移除缺少当前需求或验证数据的图谱、跨机同步、自动分类、embedding、GUI 等扩展，以及任意 staged 状态保留和旧历史导入的预留计划。现有协议边界仍以 architecture 为准。
-- 仅保留尚未实现且来自原始需求的 Project / Personal 分层，待出现具体跨项目复用场景后再决定是否实施。当前无排期中的新里程碑。
-- 本轮只修改四份设计文档；未修改产品代码，未执行运行时测试。`git diff --check` exit 0；现行设计文档中旧 roadmap 章节与悬空引用的定向检索无命中。剩余事项：无；新增工作需先确认具体需求。
+以 `v3-ng@29def87` 和上游 `main@968a09a` 为基线。保留双仓、单次 ref CAS、三态和只读检索。借用上游的 Git 路径解析与检索验收方法，不在用户仓库新增配置、索引或查询日志。
+
+验收使用临时双 Git 和本地 npm 缓存，覆盖以下行为。
+
+- 目录、glob 和特殊文件名在 `context`、源码快照检查与变更复核中一致。子路径命中，相似前缀不命中，越界输入报错。
+- 新旧决策都命中时，替代者在分页前优先。旧术语仍可找到历史和替代关系，证据状态不随排序改变。
+- Hook 复用对应版本的缓存，缺包仍可下载，失败时宿主可继续。正式知识发布与宿主输出协议保持不变。
+- 旧代码须能复现漏报和排序错误，修复后跑定向回归、完整协议套件和宿主检查。若需放宽验证门槛或更改提交协议，停止并重新评估。
+- 独立审查补充了已提交空文件重新 `git add -N` 的反例。发布前持锁重读索引，比较 intent-to-add 可见与不可见两种视图。该反例、普通 intent-to-add、未合并条目和并发暂存均须拒绝发布，保留暂存与 HEAD。
+
+取舍与证据
+
+- 对照 [上游 3.9.0](https://github.com/TokenRollAI/llmdoc/commit/968a09a2c4bf368cf32f322dada4f6e957b04cd9)。采用 NUL 分隔的 Git 路径清单与检索回归。多来源需要另定身份和有效性规则，预加载、查询遥测和自动整理缺少当前需求，保留现有只读检索、显式复核和单次发布协议。
+- 参考 [adr-tools](https://github.com/npryce/adr-tools#usage) 的决策替代关系和 [llm-wiki-cli](https://github.com/JanYork/llm-wiki-cli/tree/main/benchmarks) 的预期命中文档，用临时双仓验证首条结果、翻页、历史术语和不应命中的路径。
+- 本机近期 9 次 Hook 启动都重新验证了 npm 包元数据。热缓存下各测 3 次，原命令 3 次发起元数据 GET，固定插件版本并使用 `--prefer-offline` 后为 0 次。冷缓存和 npm 审计仍可能联网。
+
+本地验收（macOS，基于 `29def87` 的工作区）
+
+- `npm run test:integration` 通过 27 个文件、273 项，4 项 Windows 专用测试未运行。临时仓库隔离全局 Git 配置，用真实路径消除 macOS 临时目录别名对绑定测试的影响。
+- 类型检查、lint、Codex 集成检查、提示预算及三种 Hook 的正常和失败路径通过。两个已有绑定只读复测共 74 篇文档，源码版本、知识版本和状态计数与改动前一致。
+- 独立复核通过。覆盖索引拒写、旧版 Git 不支持 `cat-file -Z` 的模拟环境、路径边界、分页和多后继排序。未在 Windows 实机验证。
+
+## 2026-12-15 · Antigravity 原生插件
+
+新增可单独安装的 Antigravity 插件，保留 ng 的五个技能、三个角色和双仓协议。宿主仅接入 SessionStart。CLI 负责解析用户绑定，插件不根据源码目录猜测知识仓，不向会话注入知识正文，不写任一仓库，不触发额外回合。
+
+验收使用临时配置和源码、知识双仓。无 `llmdoc/` 的外置绑定应返回正确状态，旧目录不能代替绑定。检查无工作区、解析失败、运行时不可用和脏源码。使用官方 `agy` 严格验证并在隔离目录安装，核对组件、镜像一致性和版本。若需更改绑定协议、写入源码或降低发布检查，停止并重新评估。
+
+- macOS 上使用 `agy 1.5.31` 严格校验无发现，临时配置安装后识别 5 个技能、3 个子 Agent、1 个 Hook。直接执行安装副本的 Hook，真实 npm 运行时识别外置知识仓、1 篇未验证文档和脏源码。未在登录态交互会话和 Windows 上验证。
+- `npm run test:integration` 通过 28 个文件、276 项，4 项 Windows 专用测试跳过。宿主检查覆盖版本一致性、失效降级、外置绑定和旧目录误识别。独立审查后统一 ng 包入口、外置临时笔记规则和宿主权限说明。

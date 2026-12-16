@@ -1,4 +1,4 @@
-import { matchesCodePathPattern } from "../search.js";
+import { compileSourcePath } from "../search.js";
 import { changedPathsBetween, isAncestor, listTreeFiles, runGit, type GitRepoLayout } from "./git-core.js";
 import { relationsFor, type KnowledgeIssue, type KnowledgeModel } from "./knowledge-model.js";
 import type { KnowledgeMeta } from "./meta.js";
@@ -117,11 +117,9 @@ export async function computeValidity(input: ComputeValidityInput): Promise<Vali
         if (!sameList(currentScope, recordedScope)) {
           reasons.push("Source scope changed since validation");
         }
-        const scopeUnion = normalizeList([...recordedScope, ...currentScope]);
         const changed = await changedPathsBetweenCached(sourceLayout!, evidence.validatedSourceRevision, source.headRevision!, changedCache);
-        const relatedChanges = changed.filter((changedPath) =>
-          scopeUnion.some((pattern) => matchesCodePathPattern(pattern, changedPath))
-        );
+        const scope = normalizeList([...recordedScope, ...currentScope]).map(compileSourcePath);
+        const relatedChanges = changed.filter((file) => scope.some((path) => path.matches(file)));
         if (relatedChanges.length > 0) {
           reasons.push(`Related committed source changed since validation: ${relatedChanges.slice(0, 5).join(", ")}`);
         }
@@ -192,10 +190,6 @@ export async function computeValidity(input: ComputeValidityInput): Promise<Vali
   };
 }
 
-function isGlobPattern(pattern: string): boolean {
-  return /[*?[\]{}]/.test(pattern);
-}
-
 /**
  * Validates every current source.paths pattern against the fixed committed Source HEAD tree.
  * Reading the tree (not the live worktree) means an uncommitted file can never satisfy a scope,
@@ -213,19 +207,18 @@ async function collectSourceScopeEvidence(
   for (const document of model.documents) {
     const problems: string[] = [];
     for (const pattern of document.frontmatter.source.paths) {
-      if (isGlobPattern(pattern)) {
-        if (!treeFiles.some((file) => matchesCodePathPattern(pattern, file))) {
-          problems.push(`source.paths glob has no committed match at the fixed source revision: ${pattern}`);
-          issues.push({
-            severity: "error",
-            code: "source.paths.glob-empty",
-            path: document.id,
-            message: `source.paths glob matches no committed source file at ${headRevision}: ${pattern}`
-          });
-        }
-        continue;
-      }
-      if (!treeSet.has(pattern) && !treeFiles.some((file) => file.startsWith(`${pattern}/`))) {
+      if (treeSet.has(pattern)) continue;
+      const scope = compileSourcePath(pattern);
+      if (treeFiles.some(scope.matches)) continue;
+      if (scope.isGlob) {
+        problems.push(`source.paths glob has no committed match at the fixed source revision: ${pattern}`);
+        issues.push({
+          severity: "error",
+          code: "source.paths.glob-empty",
+          path: document.id,
+          message: `source.paths glob matches no committed source file at ${headRevision}: ${pattern}`
+        });
+      } else {
         problems.push(`source.paths literal does not exist at the fixed source revision: ${pattern}`);
         issues.push({
           severity: "error",
