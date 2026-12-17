@@ -240,12 +240,4 @@ npm run check:antigravity
 修改 `skills/` 或 `agents/` 后同步 Codex 镜像，并执行 `npm run sync:antigravity` 重新生成插件。
 安装 `agy` 后，`check:antigravity` 会额外执行原生严格校验。
 
-### 发布 ng 版本
-
-在 `@vegetablebird6/llmdoc` 的 [npm 可信发布设置](https://docs.npmjs.com/trusted-publishers/)中选择
-GitHub Actions，仓库填 `vegetablebird6/llmdoc`，工作流文件名填 `release.yml`，
-Environment 留空，并允许 `npm publish`。如果标签构建通过，发布时却报 `ENEEDAUTH` 或
-`PUT 404`，核对上述设置后在原标签上重跑失败的 Release 任务。用
-`npm view @vegetablebird6/llmdoc@ng version` 确认版本与插件一致。Hook 会按插件版本精确下载 CLI。
-
 [Agent 工作规范](skills/llmdoc/SKILL.md) · [初始化](skills/init/SKILL.md) · [更新](skills/update/SKILL.md) · [整理](skills/prune/SKILL.md) · [迁移](skills/migrate/SKILL.md)

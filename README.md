@@ -284,13 +284,4 @@ transactions, migration, and recovery. After editing `skills/` or `agents/`, upd
 the Codex mirrors and regenerate the plugin with `npm run sync:antigravity`.
 With `agy` on PATH, `check:antigravity` also runs strict native validation.
 
-### Publish an ng release
-
-For `@vegetablebird6/llmdoc`, configure an [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/)
-for GitHub Actions, repository `vegetablebird6/llmdoc`, workflow `release.yml`,
-and no environment. Allow `npm publish`. If a tag build passes but publishing
-returns `ENEEDAUTH` or `PUT 404`, check these settings and rerun the failed
-Release job on the same tag. Verify `npm view @vegetablebird6/llmdoc@ng version`
-matches the plugin version. Hooks request that exact version.
-
 [Operating protocol](skills/llmdoc/SKILL.md) · [Initialize](skills/init/SKILL.md) · [Update](skills/update/SKILL.md) · [Prune](skills/prune/SKILL.md) · [Migrate](skills/migrate/SKILL.md)
